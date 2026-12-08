@@ -1,0 +1,100 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { DataStore } from '../app/js/store.js';
+import { LocalBackend } from '../app/js/backends/local.js';
+
+function createMemoryStorage() {
+  const map = new Map();
+  return {
+    getItem: (k) => (map.has(k) ? map.get(k) : null),
+    setItem: (k, v) => map.set(k, String(v)),
+    removeItem: (k) => map.delete(k),
+  };
+}
+
+test('Store: Ordner anlegen, Vorlage erzeugen, CSV-Upload, Review & Neustart-Persistenz', async () => {
+  const storage = createMemoryStorage();
+  const backend = new LocalBackend(storage);
+  const store = new DataStore(backend, storage, 'test');
+  store.applyRemote(await backend.loadRemote());
+
+  // 1. Themen-Ordner inkl. Unterordner anlegen (.gitkeep in pending)
+  const folder = store.createFolder('Informatik/Algorithmen');
+  assert.equal(folder.path, 'Informatik/Algorithmen');
+  assert.equal(store.pending.fileWrites['themen/Informatik/Algorithmen/.gitkeep'], '');
+
+  // 2. Vorlage-Datei im Ordner erzeugen
+  const tplDeck = store.createTemplateFileInFolder('Informatik/Algorithmen', 'Sortierverfahren');
+  assert.ok(tplDeck.cards.length >= 3);
+
+  // 3. CSV-Datei in Ordner hochladen
+  const imported = store.importToFolder(
+    'Informatik/Algorithmen',
+    'komplexitaet.csv',
+    'Frage;Antwort\n"Quicksort Average Case?";"O(n log n)"'
+  );
+  assert.equal(imported.importedCount, 1);
+
+  // 4. Review & Favorit setzen
+  const queue = store.getStudyQueue({ scopePath: 'Informatik', mode: 'due' });
+  assert.ok(queue.length >= 4);
+
+  const firstCard = queue[0];
+  store.recordReview(firstCard.id, 3);
+  store.toggleStar(firstCard.id);
+
+  // 5. Neue DataStore-Instanz überlebt Neustart aus Storage-Cache
+  const storeReloaded = new DataStore(backend, storage, 'test');
+  storeReloaded.loadFromCache();
+  const reloadedDeck = storeReloaded.getDeck(firstCard.deckPath);
+  const reloadedCard = reloadedDeck.cards.find((c) => c.id === firstCard.id);
+
+  assert.equal(reloadedCard.progress.state, 'review');
+  assert.equal(reloadedCard.progress.interval, 1);
+  assert.equal(reloadedCard.progress.starred, true);
+  assert.ok(storeReloaded.hasPendingChanges());
+
+  const stats = storeReloaded.getStatsSummary();
+  assert.equal(stats.totalReviews, 1);
+  assert.equal(stats.streak, 1);
+});
+
+test('Store: Ordner umbenennen, löschen und Reset mit updatedAt', async () => {
+  const storage = createMemoryStorage();
+  const backend = new LocalBackend(storage);
+  const store = new DataStore(backend, storage, 'test');
+  store.applyRemote(await backend.loadRemote());
+
+  store.createFolder('Physik/Optik');
+  const deck = store.createDeck('Physik/Optik', 'Linsen', '', [{ front: 'F?', back: 'A!' }]);
+  const cardId = deck.cards[0].id;
+
+  store.recordReview(cardId, 3);
+  store.toggleStar(cardId);
+
+  // Ordner umbenennen
+  const renamed = store.renameEntry('Physik/Optik', 'Wellenoptik');
+  assert.equal(renamed.newPath, 'Physik/Wellenoptik');
+  assert.ok(store.getDeck('Physik/Wellenoptik/Linsen.json'));
+  assert.throws(() => store.getDeck('Physik/Optik/Linsen.json'));
+
+  // Reset schreibt state: 'new' mit updatedAt statt zu löschen, und behält Favorit
+  const beforeReset = Date.now();
+  store.resetProgress({ scope: 'folder', targetPath: 'Physik/Wellenoptik' });
+  const resetEntry = store.pending.progressDirty[cardId];
+  assert.equal(resetEntry.state, 'new');
+  assert.equal(resetEntry.starred, true);
+  assert.ok(Date.parse(resetEntry.updatedAt) >= beforeReset - 1000);
+
+  // Ordner löschen entfernt alle Dateien darunter
+  store.deleteEntry('Physik/Wellenoptik');
+  assert.throws(() => store.getDeck('Physik/Wellenoptik/Linsen.json'));
+});
+
+test('Store: Path-Traversal mit .. wird blockiert', () => {
+  const storage = createMemoryStorage();
+  const backend = new LocalBackend(storage);
+  const store = new DataStore(backend, storage, 'test');
+  assert.throws(() => store.createFolder('../../etc/passwd'));
+  assert.throws(() => store.getDeck('../secret.json'));
+});

@@ -1,0 +1,642 @@
+<!DOCTYPE html>
+<html lang="de" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#0f1117" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>Karteikarten — Online &amp; Mobil</title>
+  <link rel="icon" type="image/svg+xml" href="./icons/icon.svg" />
+  <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <!-- Erst-Einrichtungs-Screen -->
+  <section id="view-setup" class="setup-screen hidden">
+    <div class="setup-card panel">
+      <div class="setup-brand">
+        <div class="brand-logo">🗂️</div>
+        <div>
+          <h1>Karteikarten verbinden</h1>
+          <p class="muted">Synchronisiere deine Ordner, Fragen und Lernstände sicher zwischen PC und Handy über dein privates GitHub-Repo.</p>
+        </div>
+      </div>
+
+      <div class="setup-steps">
+        <h3>So erstellst du deinen Token (einmalig, ca. 1 Minute):</h3>
+        <ol>
+          <li>Öffne <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">github.com/settings/personal-access-tokens/new</a></li>
+          <li>Name: z. B. <strong>Karteikarten</strong> · Ablaufdatum: z. B. 1 Jahr</li>
+          <li>Repository access: <strong>Only select repositories</strong> → <code>Karteikarten_daten</code> auswählen</li>
+          <li>Permissions → Repository permissions → <strong>Contents: Read and write</strong></li>
+          <li>Auf <strong>Generate token</strong> klicken und den Token unten einfügen</li>
+        </ol>
+        <p class="muted small">Dein Token bleibt ausschließlich im Browser dieses Geräts gespeichert und wird niemals hochgeladen.</p>
+      </div>
+
+      <form id="setup-form" class="form-grid">
+        <label>
+          GitHub Personal Access Token
+          <input id="setup-token" class="input" type="password" autocomplete="off" placeholder="github_pat_..." required />
+        </label>
+
+        <details class="advanced-box">
+          <summary>Erweitert (Repository-Einstellungen)</summary>
+          <div class="form-grid" style="margin-top: 10px;">
+            <div class="form-row two-col">
+              <label>
+                GitHub-Benutzername
+                <input id="setup-owner" class="input" type="text" value="JanVogel004" required />
+              </label>
+              <label>
+                Privates Daten-Repo
+                <input id="setup-repo" class="input" type="text" value="Karteikarten_daten" required />
+              </label>
+            </div>
+            <label>
+              Branch
+              <input id="setup-branch" class="input" type="text" value="main" required />
+            </label>
+          </div>
+        </details>
+
+        <div id="setup-error" class="error-banner hidden"></div>
+
+        <div class="form-actions wrap">
+          <button type="submit" id="btn-setup-connect" class="btn btn-primary btn-lg">🔗 Mit GitHub verbinden</button>
+          <button type="button" id="btn-setup-local" class="btn btn-secondary">📱 Nur auf diesem Gerät testen</button>
+        </div>
+      </form>
+    </div>
+  </section>
+
+  <!-- Haupt-App -->
+  <div id="app-shell" class="app-shell hidden">
+    <div id="sidebar-backdrop" class="sidebar-backdrop hidden"></div>
+
+    <!-- Linke Sidebar / Mobil-Drawer -->
+    <aside id="sidebar" class="sidebar">
+      <div class="brand">
+        <div class="brand-logo">🗂️</div>
+        <div class="brand-text">
+          <div class="brand-title">Karteikarten</div>
+          <div class="brand-sub">Sync &amp; Offline</div>
+        </div>
+        <button id="btn-close-sidebar" class="icon-btn mobile-only" title="Menü schließen">✕</button>
+      </div>
+
+      <nav class="nav-section">
+        <button class="nav-item active" data-view="dashboard">
+          <span>🏠</span> Übersicht
+        </button>
+        <button class="nav-item" data-view="studio">
+          <span>📝</span> Vorlagen &amp; Upload
+        </button>
+        <button class="nav-item" data-view="browser">
+          <span>🔍</span> Alle Karten &amp; Suche
+        </button>
+        <button class="nav-item" data-view="settings">
+          <span>⚙️</span> Sync &amp; Einstellungen
+        </button>
+      </nav>
+
+      <div class="sidebar-header">
+        <span>THEMEN-ORDNER</span>
+        <div class="sidebar-actions">
+          <button id="btn-new-folder" class="icon-btn" title="Neuen Themen-Ordner anlegen">📁+</button>
+          <button id="btn-new-deck" class="icon-btn" title="Neues Kartenset anlegen">📄+</button>
+        </div>
+      </div>
+
+      <div id="folder-tree" class="folder-tree">
+        <div class="muted small">Lade Themen...</div>
+      </div>
+
+      <div class="sidebar-footer">
+        <button id="btn-theme" class="btn btn-ghost btn-sm" title="Hell/Dunkel umschalten">🌓 Design</button>
+      </div>
+    </aside>
+
+    <!-- Hauptbereich -->
+    <main class="main-content">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button id="btn-menu" class="icon-btn menu-btn" aria-label="Menü öffnen">☰</button>
+          <div id="breadcrumbs" class="breadcrumbs">Übersicht</div>
+        </div>
+        <div class="topbar-actions">
+          <button id="sync-status" class="sync-chip ok" title="Jetzt synchronisieren">✓ Synchronisiert</button>
+          <button id="btn-quick-study" class="btn btn-primary btn-sm-mobile">▶ Fällige lernen</button>
+        </div>
+      </header>
+
+      <!-- VIEW: DASHBOARD -->
+      <section id="view-dashboard" class="view active">
+        <div class="stats-grid">
+          <div class="stat-card accent">
+            <div class="stat-label">Heute fällig</div>
+            <div id="stat-due" class="stat-value">0</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-label">Heute gelernt</div>
+            <div id="stat-today" class="stat-value">0</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-label">Lern-Streak</div>
+            <div id="stat-streak" class="stat-value">0 Tage</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-label">Gemeistert (≥ 7 Tage)</div>
+            <div id="stat-mastered" class="stat-value">0 / 0</div>
+          </div>
+        </div>
+
+        <div class="panel-grid">
+          <div class="panel">
+            <div class="panel-header">
+              <h2>7-Tage-Aktivität</h2>
+              <span id="stat-total-reviews" class="muted small">0 Wiederholungen gesamt</span>
+            </div>
+            <div id="activity-chart" class="activity-chart"></div>
+          </div>
+
+          <div class="panel">
+            <div class="panel-header">
+              <h2>Schnellstart</h2>
+            </div>
+            <div class="quick-actions-grid">
+              <button class="quick-card" id="qa-study-due">
+                <strong>🎯 Fällige Karten</strong>
+                <span>SM-2 Spaced Repetition starten</span>
+              </button>
+              <button class="quick-card" id="qa-open-studio">
+                <strong>📝 Vorlage &amp; Eingabe</strong>
+                <span>Neue Karten oder Dateien anlegen</span>
+              </button>
+              <button class="quick-card" id="qa-study-starred">
+                <strong>⭐ Favoriten üben</strong>
+                <span>Nur markierte Karten lernen</span>
+              </button>
+              <button class="quick-card" id="qa-new-folder">
+                <strong>📁 Thema anlegen</strong>
+                <span>Neuen Ordner für dein Fach erstellen</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-header">
+            <h2>Deine Themen-Ordner</h2>
+          </div>
+          <div id="dashboard-folders" class="deck-cards-grid"></div>
+        </div>
+      </section>
+
+      <!-- VIEW: FOLDER / DECK DETAIL -->
+      <section id="view-scope" class="view">
+        <div class="scope-header panel">
+          <div>
+            <div id="scope-type-badge" class="badge">ORDNER</div>
+            <h1 id="scope-title">Thema</h1>
+            <p id="scope-desc" class="muted"></p>
+          </div>
+          <div class="scope-actions">
+            <button id="btn-scope-study-due" class="btn btn-primary">▶ Fällige lernen</button>
+            <button id="btn-scope-study-all" class="btn btn-secondary">🔁 Alle üben</button>
+            <button id="btn-scope-add-card" class="btn btn-secondary">+ Karte</button>
+            <button id="btn-scope-gen-template" class="btn btn-secondary">📄 Vorlage erzeugen</button>
+            <button id="btn-scope-upload" class="btn btn-secondary">⬆ Datei hochladen</button>
+            <button id="btn-scope-reset" class="btn btn-ghost" title="Lernstand zurücksetzen">↺ Reset</button>
+          </div>
+        </div>
+
+        <div class="stats-grid compact">
+          <div class="stat-card">
+            <div class="stat-label">Karten gesamt</div>
+            <div id="scope-total" class="stat-value">0</div>
+          </div>
+          <div class="stat-card accent">
+            <div class="stat-label">Fällig</div>
+            <div id="scope-due" class="stat-value">0</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-label">Neu</div>
+            <div id="scope-new" class="stat-value">0</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-label">Gemeistert</div>
+            <div id="scope-mastered" class="stat-value">0</div>
+          </div>
+        </div>
+
+        <div id="scope-subdecks-panel" class="panel">
+          <div class="panel-header">
+            <h2>Enthaltene Ordner &amp; Kartensets</h2>
+          </div>
+          <div id="scope-subdecks" class="deck-cards-grid"></div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-header wrap">
+            <h2>Karten in dieser Auswahl</h2>
+            <input id="scope-filter-input" class="input input-sm" type="search" placeholder="Karten filtern..." />
+          </div>
+          <div id="scope-cards-list" class="cards-table"></div>
+        </div>
+      </section>
+
+      <!-- VIEW: STUDIO (VORLAGEN & UPLOAD) -->
+      <section id="view-studio" class="view">
+        <div class="tabs">
+          <button class="tab-btn active" data-tab="tab-form">✍️ Einzelkarte (Vorlage)</button>
+          <button class="tab-btn" data-tab="tab-paste">📋 Schnell-Import (Text)</button>
+          <button class="tab-btn" data-tab="tab-upload">⬆ Datei-Upload &amp; KI-Vorlagen</button>
+        </div>
+
+        <div id="tab-form" class="tab-panel active panel">
+          <h2>Karte über Eingabe-Vorlage erstellen</h2>
+          <form id="card-form" class="form-grid">
+            <div class="form-row two-col">
+              <label>
+                Ziel-Kartenset
+                <select id="form-deck-select" class="input" required></select>
+              </label>
+              <label>
+                Fragetyp
+                <select id="form-card-type" class="input">
+                  <option value="basic">Klassisch (Vorder-/Rückseite)</option>
+                  <option value="cloze">Lückentext ({{Lücke}})</option>
+                  <option value="mc">Multiple Choice</option>
+                </select>
+              </label>
+            </div>
+
+            <label>
+              Frage / Vorderseite * <span class="muted small">(Markdown &amp; `Code` unterstützt; bei Lückentext {{Wort}} nutzen)</span>
+              <textarea id="form-front" class="input" rows="3" required placeholder="z. B. Was besagt der Satz des Pythagoras?"></textarea>
+            </label>
+
+            <label>
+              Antwort / Rückseite *
+              <textarea id="form-back" class="input" rows="3" required placeholder="z. B. a² + b² = c²"></textarea>
+            </label>
+
+            <div id="form-mc-group" class="hidden">
+              <label>
+                Antwort-Optionen für Multiple Choice (eine Option pro Zeile, inkl. der richtigen Antwort)
+                <textarea id="form-options" class="input" rows="4" placeholder="Option A&#10;Richtige Antwort&#10;Option C&#10;Option D"></textarea>
+              </label>
+            </div>
+
+            <div class="form-row two-col">
+              <label>
+                Hinweis (optional)
+                <input id="form-hint" class="input" type="text" placeholder="z. B. Rechtwinkliges Dreieck" />
+              </label>
+              <label>
+                Tags (kommagetrennt)
+                <input id="form-tags" class="input" type="text" placeholder="z. B. mathe, geometrie, klausur" />
+              </label>
+            </div>
+
+            <label>
+              Erklärung / Quelle (optional, wird nach dem Aufdecken gezeigt)
+              <textarea id="form-explanation" class="input" rows="2" placeholder="Zusätzlicher Kontext, Beispiel oder Seitenangabe im Skript"></textarea>
+            </label>
+
+            <div class="form-actions">
+              <button type="submit" class="btn btn-primary">💾 Karte speichern</button>
+              <button type="button" id="btn-form-reset" class="btn btn-ghost">Felder leeren</button>
+            </div>
+          </form>
+        </div>
+
+        <div id="tab-paste" class="tab-panel panel">
+          <h2>Mehrere Karten per Text-Vorlage einfügen</h2>
+          <p class="muted">Unterstützt JSON, CSV (<code>Frage;Antwort;Hinweis;Tags</code>) sowie Markdown (<code>Frage:</code> / <code>Antwort:</code> mit <code>---</code> oder <code>Frage :: Antwort</code>).</p>
+          <div class="form-grid">
+            <div class="form-row two-col">
+              <label>
+                Ziel-Ordner
+                <select id="paste-folder-select" class="input"></select>
+              </label>
+              <label>
+                Dateiname (neues Set)
+                <input id="paste-filename" class="input" type="text" value="Neue-Fragen.md" />
+              </label>
+            </div>
+            <label>
+              Inhalt einfügen
+              <textarea id="paste-content" class="input code-input" rows="10" placeholder="Frage: Was ist 2 + 2?&#10;Antwort: 4&#10;Tags: mathe&#10;---&#10;Frage: Hauptstadt von Frankreich? :: Paris"></textarea>
+            </label>
+            <div class="form-actions wrap">
+              <button id="btn-paste-import" class="btn btn-primary">📥 Karten importieren</button>
+              <button id="btn-paste-sample" class="btn btn-secondary">Beispiel einfügen</button>
+            </div>
+          </div>
+        </div>
+
+        <div id="tab-upload" class="tab-panel panel">
+          <div class="upload-layout">
+            <div>
+              <h2>Dateien in Themen-Ordner hochladen</h2>
+              <div class="form-row two-col" style="margin-bottom: 12px;">
+                <label>
+                  Ziel-Ordner
+                  <select id="upload-folder-select" class="input"></select>
+                </label>
+                <label>
+                  Optional an bestehendes Set anhängen
+                  <select id="upload-target-deck" class="input">
+                    <option value="">(Als neue Datei anlegen)</option>
+                  </select>
+                </label>
+              </div>
+
+              <div id="drop-zone" class="drop-zone">
+                <div class="drop-icon">📂</div>
+                <p><strong>Dateien hierher ziehen</strong> oder antippen zum Auswählen</p>
+                <span class="muted small">Erlaubt: .json, .csv, .tsv, .md, .txt</span>
+                <input id="file-upload-input" type="file" accept=".json,.csv,.tsv,.md,.txt" multiple hidden />
+              </div>
+
+              <div class="template-generator-box">
+                <h3>Vorlagen-Kartenset direkt im Ordner erzeugen</h3>
+                <div class="form-row two-col">
+                  <input id="gen-tpl-name" class="input" type="text" value="Kapitel-Vorlage" placeholder="Name des Kartensets" />
+                  <button id="btn-gen-tpl" class="btn btn-primary">✨ Im Ordner erzeugen (.json)</button>
+                </div>
+              </div>
+            </div>
+
+            <div>
+              <h2>Vorlagen &amp; KI-Prompt</h2>
+              <p class="muted small">Lade eine leere Vorlage herunter oder kopiere den KI-Prompt, um aus deinen Skripten automatisch fertige Frage-Dateien generieren zu lassen.</p>
+
+              <div class="template-buttons">
+                <button id="btn-dl-json" class="btn btn-secondary">⬇ JSON-Vorlage</button>
+                <button id="btn-dl-csv" class="btn btn-secondary">⬇ CSV-Vorlage</button>
+                <button id="btn-dl-md" class="btn btn-secondary">⬇ Markdown-Vorlage</button>
+                <button id="btn-copy-ai-prompt" class="btn btn-primary">🤖 KI-Prompt kopieren</button>
+              </div>
+
+              <label style="margin-top: 12px; display: block;">
+                Vorschau KI-Prompt-Vorlage
+                <textarea id="ai-prompt-preview" class="input code-input" rows="11" readonly></textarea>
+              </label>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW: BROWSER / SUCHE -->
+      <section id="view-browser" class="view">
+        <div class="panel">
+          <div class="browser-toolbar">
+            <input id="browser-search" class="input" type="search" placeholder="Suche nach Frage, Antwort, Tag oder Thema..." />
+            <select id="browser-filter" class="input">
+              <option value="all">Alle Status</option>
+              <option value="due">Nur Fällige</option>
+              <option value="new">Nur Neue</option>
+              <option value="starred">Nur Favoriten ⭐</option>
+              <option value="mastered">Gemeistert (≥ 7 Tage)</option>
+            </select>
+          </div>
+          <div id="browser-results" class="cards-table"></div>
+        </div>
+      </section>
+
+      <!-- VIEW: STUDY MODE -->
+      <section id="view-study" class="view">
+        <div class="study-toolbar panel">
+          <div class="study-meta">
+            <span id="study-scope-label" class="badge">LERN-SESSION</span>
+            <span id="study-counter" class="muted">Karte 1 / 1</span>
+          </div>
+          <div class="study-options">
+            <select id="study-mode-select" class="input input-sm">
+              <option value="due">Fällige (SM-2)</option>
+              <option value="all">Alle üben (Prüfungsmodus)</option>
+              <option value="new">Nur Neue</option>
+              <option value="starred">Nur Favoriten</option>
+            </select>
+            <label class="toggle-chip">
+              <input id="opt-shuffle" type="checkbox" /> Mischen
+            </label>
+            <label class="toggle-chip">
+              <input id="opt-reverse" type="checkbox" /> Umdrehen
+            </label>
+            <button id="btn-exit-study" class="btn btn-ghost btn-sm">✕ Beenden</button>
+          </div>
+        </div>
+
+        <div class="progress-bar-wrap">
+          <div id="study-progress-bar" class="progress-bar-fill"></div>
+        </div>
+
+        <div id="study-stage" class="study-stage">
+          <div id="flashcard" class="flashcard">
+            <div class="card-top-bar">
+              <span id="card-deck-tag" class="muted small"></span>
+              <div class="card-top-actions">
+                <button id="btn-card-hint" class="icon-btn" title="Hinweis (H)">💡 Hinweis</button>
+                <button id="btn-card-star" class="icon-btn" title="Favorit (S)">☆</button>
+                <button id="btn-card-edit" class="icon-btn" title="Bearbeiten (E)">✏️</button>
+              </div>
+            </div>
+
+            <div id="card-front-area" class="card-body"></div>
+
+            <div id="card-hint-box" class="hint-box hidden"></div>
+            <div id="card-mc-options" class="mc-options hidden"></div>
+
+            <div id="card-back-area" class="card-back hidden">
+              <div class="divider"></div>
+              <div class="answer-label">ANTWORT</div>
+              <div id="card-back-content" class="card-body"></div>
+              <div id="card-explanation-box" class="explanation-box hidden"></div>
+            </div>
+
+            <div id="card-tags-row" class="tags-row"></div>
+          </div>
+
+          <div class="study-controls">
+            <button id="btn-show-answer" class="btn btn-primary btn-lg">Antwort zeigen (Leertaste / Tippen)</button>
+
+            <div id="rating-buttons" class="rating-buttons hidden">
+              <button class="rate-btn rate-1" data-rating="1">
+                <span class="rate-title">1 · Nochmal</span>
+                <span id="prev-1" class="rate-sub">10 Min.</span>
+              </button>
+              <button class="rate-btn rate-2" data-rating="2">
+                <span class="rate-title">2 · Schwer</span>
+                <span id="prev-2" class="rate-sub">12 Std.</span>
+              </button>
+              <button class="rate-btn rate-3" data-rating="3">
+                <span class="rate-title">3 · Gut</span>
+                <span id="prev-3" class="rate-sub">1 Tag</span>
+              </button>
+              <button class="rate-btn rate-4" data-rating="4">
+                <span class="rate-title">4 · Leicht</span>
+                <span id="prev-4" class="rate-sub">4 Tage</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div id="study-empty" class="panel empty-state hidden">
+          <h2>🎉 Alles geschafft!</h2>
+          <p id="study-empty-msg" class="muted">Aktuell sind keine Karten in dieser Auswahl fällig.</p>
+          <div class="form-actions wrap" style="justify-content: center;">
+            <button id="btn-study-cram-fallback" class="btn btn-secondary">🔁 Trotzdem alle Karten üben</button>
+            <button id="btn-study-back-home" class="btn btn-primary">Zur Übersicht</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW: SETTINGS & SYNC -->
+      <section id="view-settings" class="view">
+        <div class="panel">
+          <div class="panel-header">
+            <h2>Sync &amp; Verbindung</h2>
+            <span id="settings-mode-badge" class="badge">GITHUB SYNC</span>
+          </div>
+          <div class="settings-info-grid">
+            <div>
+              <div class="muted small">Daten-Speicher</div>
+              <strong id="settings-repo-label">-</strong>
+            </div>
+            <div>
+              <div class="muted small">Aktueller Status</div>
+              <strong id="settings-sync-label">-</strong>
+            </div>
+            <div>
+              <div class="muted small">Ausstehende Änderungen</div>
+              <strong id="settings-pending-label">0</strong>
+            </div>
+          </div>
+
+          <div class="form-actions wrap" style="margin-top: 16px;">
+            <button id="btn-sync-now" class="btn btn-primary">🔄 Jetzt synchronisieren</button>
+            <button id="btn-test-conn" class="btn btn-secondary">🩺 Verbindung testen</button>
+            <button id="btn-change-token" class="btn btn-secondary">🔑 Token / Repo ändern</button>
+            <button id="btn-disconnect" class="btn btn-danger">🚪 Token von Gerät entfernen</button>
+          </div>
+        </div>
+
+        <div class="panel">
+          <h2>Backup &amp; Wiederherstellung</h2>
+          <p class="muted small">Lade jederzeit alle Themen, Fragen und Lernstände als einzelne JSON-Datei herunter oder spiele ein Backup ein.</p>
+          <div class="form-actions wrap">
+            <button id="btn-export-backup" class="btn btn-secondary">💾 Komplett-Backup herunterladen</button>
+            <label class="btn btn-secondary">
+              📥 Backup importieren
+              <input id="input-import-backup" type="file" accept=".json" hidden />
+            </label>
+          </div>
+        </div>
+
+        <div class="panel">
+          <h2>Anleitung: Token &amp; Handy-App</h2>
+          <ol class="muted small" style="padding-left: 20px; display: flex; flex-direction: column; gap: 6px;">
+            <li>Token erstellen: <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">github.com/settings/personal-access-tokens/new</a> → Only select repositories (<code>Karteikarten_daten</code>) → Repository permissions → Contents: <strong>Read and write</strong>.</li>
+            <li><strong>iPhone (Safari):</strong> Teilen-Symbol → <em>„Zum Home-Bildschirm“</em>.</li>
+            <li><strong>Android (Chrome):</strong> Menü (⋮) → <em>„App installieren“</em>.</li>
+          </ol>
+        </div>
+      </section>
+    </main>
+
+    <!-- Bottom-Navigation (Mobil) -->
+    <nav id="bottom-nav" class="bottom-nav">
+      <button class="bottom-nav-btn active" data-bnav="dashboard">
+        <span>🏠</span><small>Übersicht</small>
+      </button>
+      <button class="bottom-nav-btn" data-bnav="study">
+        <span>🎯</span><small>Lernen</small>
+      </button>
+      <button class="bottom-nav-btn" data-bnav="studio">
+        <span>➕</span><small>Neu</small>
+      </button>
+      <button class="bottom-nav-btn" data-bnav="browser">
+        <span>🔍</span><small>Suche</small>
+      </button>
+      <button class="bottom-nav-btn" data-bnav="settings">
+        <span>⚙️</span><small>Sync</small>
+      </button>
+    </nav>
+  </div>
+
+  <!-- Modal für Karte bearbeiten -->
+  <div id="edit-modal" class="modal hidden">
+    <div class="modal-card panel">
+      <div class="panel-header">
+        <h2>Karte bearbeiten</h2>
+        <button id="btn-close-edit-modal" class="icon-btn">✕</button>
+      </div>
+      <form id="edit-card-form" class="form-grid">
+        <input type="hidden" id="edit-deck-path" />
+        <input type="hidden" id="edit-card-id" />
+        <label>
+          Typ
+          <select id="edit-type" class="input">
+            <option value="basic">Klassisch</option>
+            <option value="cloze">Lückentext</option>
+            <option value="mc">Multiple Choice</option>
+          </select>
+        </label>
+        <label>
+          Frage / Vorderseite
+          <textarea id="edit-front" class="input" rows="3" required></textarea>
+        </label>
+        <label>
+          Antwort / Rückseite
+          <textarea id="edit-back" class="input" rows="3" required></textarea>
+        </label>
+        <label>
+          Optionen (für Multiple Choice, eine pro Zeile)
+          <textarea id="edit-options" class="input" rows="3"></textarea>
+        </label>
+        <div class="form-row two-col">
+          <label>
+            Hinweis
+            <input id="edit-hint" class="input" type="text" />
+          </label>
+          <label>
+            Tags (kommagetrennt)
+            <input id="edit-tags" class="input" type="text" />
+          </label>
+        </div>
+        <label>
+          Erklärung
+          <textarea id="edit-explanation" class="input" rows="2"></textarea>
+        </label>
+        <div class="form-actions">
+          <button type="submit" class="btn btn-primary">Speichern</button>
+          <button type="button" id="btn-delete-edit-card" class="btn btn-danger">Löschen</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Eigener Dialog für Prompt / Confirm -->
+  <div id="ui-dialog" class="modal hidden">
+    <div class="modal-card panel" style="max-width: 440px;">
+      <h2 id="ui-dialog-title" style="margin-top:0;">Hinweis</h2>
+      <p id="ui-dialog-message" class="muted hidden"></p>
+      <input id="ui-dialog-input" class="input hidden" type="text" />
+      <div class="form-actions" style="margin-top: 16px; justify-content: flex-end;">
+        <button type="button" id="ui-dialog-cancel" class="btn btn-ghost">Abbrechen</button>
+        <button type="button" id="ui-dialog-ok" class="btn btn-primary">OK</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+
+  <script type="module" src="./js/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,10 @@
+{
+  "name": "karteikarten-tool",
+  "version": "2.0.0",
+  "description": "Online-Karteikarten-App für GitHub Pages mit privatem Daten-Repository und SM-2 Spaced Repetition.",
+  "type": "module",
+  "scripts": {
+    "test": "node --test test/sm2.test.mjs test/parser.test.mjs test/store.test.mjs test/sync.test.mjs",
+    "serve": "python -m http.server 8765 --directory app"
+  }
+}
