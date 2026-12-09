@@ -1,15 +1,15 @@
-const CACHE = 'kk-v2';
+const CACHE = 'kk-v3';
 
 const APP_ASSETS = [
   './',
   './index.html',
-  './styles.css',
+  './styles.css?v=3',
   './manifest.webmanifest',
   './icons/icon.svg',
   './icons/icon-192.png',
   './icons/icon-512.png',
   './icons/apple-touch-icon.png',
-  './js/main.js',
+  './js/main.js?v=3',
   './js/api-shim.js',
   './js/store.js',
   './js/sync.js',
@@ -45,7 +45,7 @@ self.addEventListener('fetch', (event) => {
   if (url.origin !== self.location.origin) return;
 
   event.respondWith(
-    fetch(req)
+    fetch(req, { cache: 'no-cache' })
       .then((res) => {
         if (res && res.ok) {
           const clone = res.clone();

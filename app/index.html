@@ -10,7 +10,7 @@
   <link rel="icon" type="image/svg+xml" href="./icons/icon.svg" />
   <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
   <link rel="manifest" href="./manifest.webmanifest" />
-  <link rel="stylesheet" href="./styles.css" />
+  <link rel="stylesheet" href="./styles.css?v=3" />
 </head>
 <body>
   <!-- Erst-Einrichtungs-Screen -->
@@ -117,17 +117,17 @@
       <div class="sidebar-footer">
         <button id="btn-theme" class="btn btn-ghost btn-sm" title="Hell/Dunkel umschalten">🌓 Design</button>
       </div>
-    </aside>
 
-    <div id="sidebar-resizer" class="sidebar-resizer" title="Ziehen zum Anpassen · Doppelklick zum Zurücksetzen">
-      <span id="resizer-indicator" class="resizer-indicator hidden">300 px</span>
-    </div>
+      <div id="sidebar-resizer" class="sidebar-resizer" title="Ziehen zum Anpassen · Doppelklick zum Zurücksetzen">
+        <span id="resizer-indicator" class="resizer-indicator hidden">300 px</span>
+      </div>
+    </aside>
 
     <!-- Hauptbereich -->
     <main class="main-content">
       <header class="topbar">
         <div class="topbar-left">
-          <button id="btn-menu" class="icon-btn menu-btn" aria-label="Menü öffnen">☰</button>
+          <button id="btn-menu" class="icon-btn menu-btn" aria-label="Seitenleiste ein-/ausklappen" title="Seitenleiste ein-/ausklappen">☰</button>
           <div id="breadcrumbs" class="breadcrumbs">Übersicht</div>
         </div>
         <div class="topbar-actions">
@@ -653,6 +653,6 @@
 
   <div id="toast" class="toast hidden"></div>
 
-  <script type="module" src="./js/main.js"></script>
+  <script type="module" src="./js/main.js?v=3"></script>
 </body>
 </html>

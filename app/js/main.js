@@ -7,6 +7,7 @@ import { createApi } from './api-shim.js';
 const CONFIG_KEY = 'kk:config';
 const COLLAPSED_KEY = 'kk:collapsed-folders';
 const SIDEBAR_WIDTH_KEY = 'kk:sidebar-width';
+const SIDEBAR_COLLAPSED_KEY = 'kk:sidebar-collapsed';
 const DEFAULT_SIDEBAR_WIDTH = 300;
 
 let api = null;
@@ -316,8 +317,10 @@ function renderFolderTree() {
       parts.push(`
         <div class="tree-node ${isSelected ? 'active' : ''}" data-kind="folder" data-path="${escapeHtml(folder.path)}" style="padding-left: ${8 + depth * 14}px">
           <div class="tree-label">
-            <button class="tree-chevron" data-toggle-folder="${escapeHtml(folder.path)}" aria-label="${isCollapsed ? 'Ordner ausklappen' : 'Ordner einklappen'}" title="${isCollapsed ? 'Ausklappen' : 'Einklappen'}">${isCollapsed ? '▸' : '▾'}</button>
-            <span>📁</span>
+            <button class="tree-folder-toggle" data-toggle-folder="${escapeHtml(folder.path)}" aria-label="${isCollapsed ? 'Ordner ausklappen' : 'Ordner einklappen'}" title="${isCollapsed ? 'Ordner ausklappen' : 'Ordner einklappen'}">
+              <span class="tree-chevron">${isCollapsed ? '▸' : '▾'}</span>
+              <span>📁</span>
+            </button>
             <span title="${escapeHtml(folder.name)}">${escapeHtml(folder.name)}</span>
           </div>
           <div class="tree-meta">
@@ -918,7 +921,11 @@ function setupEvents() {
     showToast('Lokaler Test-Modus gestartet.');
   });
 
-  // Sidebar Resizer (Desktop)
+  // Sidebar Collapse State & Resizer (Desktop)
+  if (localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === '1') {
+    $('#app-shell').classList.add('sidebar-collapsed');
+  }
+
   const savedWidth = localStorage.getItem(SIDEBAR_WIDTH_KEY);
   applySidebarWidth(savedWidth || DEFAULT_SIDEBAR_WIDTH);
 
@@ -926,11 +933,15 @@ function setupEvents() {
   const indicator = $('#resizer-indicator');
   if (resizer && indicator) {
     let activeWidth = clampSidebarWidth(savedWidth || DEFAULT_SIDEBAR_WIDTH);
+    let pointerActive = false;
+    let startX = 0;
+    let hasDragged = false;
 
     const updateIndicator = (w, clientY) => {
       const pct = Math.round((w / Math.max(1, window.innerWidth)) * 100);
       indicator.textContent = `${w} px · ${pct}%`;
-      indicator.style.left = `${w + 14}px`;
+      const leftPos = Math.min(window.innerWidth - 110, w + 14);
+      indicator.style.left = `${leftPos}px`;
       const clampedY = Math.max(16, Math.min(window.innerHeight - 44, (clientY || 120) - 14));
       indicator.style.top = `${clampedY}px`;
     };
@@ -938,28 +949,39 @@ function setupEvents() {
     resizer.addEventListener('pointerdown', (e) => {
       if (e.pointerType === 'mouse' && e.button !== 0) return;
       e.preventDefault();
+      pointerActive = true;
+      startX = e.clientX;
+      hasDragged = false;
       resizer.setPointerCapture?.(e.pointerId);
-      resizer.classList.add('dragging');
-      indicator.classList.remove('hidden');
-      activeWidth = applySidebarWidth(e.clientX);
-      updateIndicator(activeWidth, e.clientY);
     });
 
     resizer.addEventListener('pointermove', (e) => {
-      if (!resizer.classList.contains('dragging')) return;
+      if (!pointerActive) return;
+      if (!hasDragged && Math.abs(e.clientX - startX) < 3) return;
+      if (!hasDragged) {
+        hasDragged = true;
+        resizer.classList.add('dragging');
+        document.body.classList.add('is-resizing');
+        indicator.classList.remove('hidden');
+      }
       activeWidth = applySidebarWidth(e.clientX);
       updateIndicator(activeWidth, e.clientY);
     });
 
     const endResize = () => {
-      if (!resizer.classList.contains('dragging')) return;
+      if (!pointerActive) return;
+      pointerActive = false;
       resizer.classList.remove('dragging');
+      document.body.classList.remove('is-resizing');
       indicator.classList.add('hidden');
-      try {
-        localStorage.setItem(SIDEBAR_WIDTH_KEY, String(activeWidth));
-      } catch {
-        // ignorieren
+      if (hasDragged) {
+        try {
+          localStorage.setItem(SIDEBAR_WIDTH_KEY, String(activeWidth));
+        } catch {
+          // ignorieren
+        }
       }
+      hasDragged = false;
     };
 
     resizer.addEventListener('pointerup', endResize);
@@ -976,8 +998,23 @@ function setupEvents() {
     });
   }
 
-  // Mobile Drawer
-  $('#btn-menu').addEventListener('click', openSidebar);
+  // Sidebar Toggle (Desktop 1-Klick ein-/ausklappen & Mobil Drawer)
+  $('#btn-menu').addEventListener('click', () => {
+    if (window.innerWidth <= 900) {
+      if ($('#sidebar').classList.contains('open')) {
+        closeSidebar();
+      } else {
+        openSidebar();
+      }
+    } else {
+      const collapsed = $('#app-shell').classList.toggle('sidebar-collapsed');
+      try {
+        localStorage.setItem(SIDEBAR_COLLAPSED_KEY, collapsed ? '1' : '0');
+      } catch {
+        // ignorieren
+      }
+    }
+  });
   $('#btn-close-sidebar').addEventListener('click', closeSidebar);
   $('#sidebar-backdrop').addEventListener('click', closeSidebar);
 
@@ -1070,7 +1107,7 @@ function setupEvents() {
 
   // Folder Tree Clicks (Collapse / Open / Rename / Delete)
   $('#folder-tree').addEventListener('click', async (e) => {
-    const toggleBtn = e.target.closest('.tree-chevron');
+    const toggleBtn = e.target.closest('.tree-folder-toggle');
     if (toggleBtn) {
       e.stopPropagation();
       const folderPath = toggleBtn.dataset.toggleFolder;
