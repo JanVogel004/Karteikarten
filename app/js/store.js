@@ -1,4 +1,10 @@
-import { createDefaultProgress, isCardDue, previewIntervals, reviewCard } from './sm2.js';
+import {
+  MASTERED_INTERVAL_DAYS,
+  createDefaultProgress,
+  isCardDue,
+  previewIntervals,
+  reviewCard,
+} from './sm2.js';
 import { normalizeCard, parseCardsFromContent } from './parser.js';
 import { JSON_TEMPLATE } from './templates.js';
 import { applyPending, buildModel, emptyPending, isPendingEmpty } from './model.js';
@@ -237,7 +243,7 @@ export class DataStore {
       if (prog.state === 'new') {
         newCount += 1;
       } else if (prog.state === 'review') {
-        if ((prog.interval || 0) >= 7) {
+        if ((prog.interval || 0) >= MASTERED_INTERVAL_DAYS) {
           mastered += 1;
         } else {
           good += 1;
@@ -717,7 +723,7 @@ export class DataStore {
       if (filter === 'starred' && !card.progress.starred) return false;
       if (
         filter === 'mastered' &&
-        !(card.progress.state === 'review' && (card.progress.interval || 0) >= 7)
+        !(card.progress.state === 'review' && (card.progress.interval || 0) >= MASTERED_INTERVAL_DAYS)
       ) {
         return false;
       }

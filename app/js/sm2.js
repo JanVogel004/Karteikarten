@@ -1,15 +1,17 @@
 /**
- * SM-2 Spaced Repetition Algorithmus (Anki-Stil)
- * Bewertungen:
- *   1 = Nochmal (Again)
- *   2 = Schwer (Hard)
- *   3 = Gut (Good)
- *   4 = Leicht (Easy)
+ * SM-2 Spaced Repetition Algorithmus — Klausur-Sprint-Profil (5–6 Tage vor der Klausur)
+ * Start-Intervalle (neue Karte):
+ *   1 = Nochmal (Again) -> 30 Min.
+ *   2 = Schwer  (Hard)  -> 12 Std.
+ *   3 = Gut     (Good)  -> 1 Tag   (danach 2 Tage -> 3 Tage -> ...)
+ *   4 = Leicht  (Easy)  -> 2 Tage  (danach 4 Tage -> ...)
  */
 
 const MIN_EASE = 1.3;
-const DEFAULT_EASE = 2.5;
-const AGAIN_MINUTES = 10;
+const DEFAULT_EASE = 1.6;
+const MAX_EASE = 2.0;
+const AGAIN_MINUTES = 30;
+export const MASTERED_INTERVAL_DAYS = 3;
 
 export function createDefaultProgress() {
   return {
@@ -40,7 +42,9 @@ export function reviewCard(existingProgress, rating, now = new Date()) {
 
   const prev = { ...createDefaultProgress(), ...(existingProgress || {}) };
   let { state, repetitions, interval, easeFactor, lapses } = prev;
-  easeFactor = typeof easeFactor === 'number' && !Number.isNaN(easeFactor) ? easeFactor : DEFAULT_EASE;
+  const rawEase = typeof easeFactor === 'number' && !Number.isNaN(easeFactor) ? easeFactor : DEFAULT_EASE;
+  easeFactor = Math.min(MAX_EASE, Math.max(MIN_EASE, rawEase));
+  const prevInterval = typeof interval === 'number' && interval > 0 ? interval : 0;
 
   if (numericRating === 1) {
     if (state === 'review') {
@@ -48,41 +52,48 @@ export function reviewCard(existingProgress, rating, now = new Date()) {
     }
     repetitions = 0;
     interval = 0;
-    easeFactor = Math.max(MIN_EASE, Number((easeFactor - 0.2).toFixed(2)));
+    easeFactor = Math.max(MIN_EASE, Number((easeFactor - 0.15).toFixed(2)));
     state = state === 'new' ? 'learning' : 'relearning';
   } else if (numericRating === 2) {
     repetitions += 1;
-    if (repetitions === 1) {
+    if (prevInterval < 1) {
       interval = 0.5; // 12 Stunden
       state = 'learning';
-    } else if (repetitions === 2) {
-      interval = 1;
+    } else if (prevInterval < 3) {
+      interval = prevInterval; // 1 Tag bleibt 1 Tag, 2 Tage bleibt 2 Tage
       state = 'review';
     } else {
-      interval = Math.max(1, Math.round((interval || 1) * 1.2));
+      interval = Math.max(prevInterval, Math.round(prevInterval * 1.15));
       state = 'review';
     }
-    easeFactor = Math.max(MIN_EASE, Number((easeFactor - 0.15).toFixed(2)));
+    easeFactor = Math.max(MIN_EASE, Number((easeFactor - 0.1).toFixed(2)));
   } else if (numericRating === 3) {
     repetitions += 1;
-    if (repetitions === 1) {
+    if (prevInterval < 1) {
       interval = 1;
-    } else if (repetitions === 2) {
-      interval = 6;
+    } else if (prevInterval < 2) {
+      interval = 2;
+    } else if (prevInterval < 3) {
+      interval = 3;
     } else {
-      interval = Math.max(1, Math.round((interval || 1) * easeFactor));
+      const hardNext = Math.max(prevInterval, Math.round(prevInterval * 1.15));
+      interval = Math.max(hardNext + 1, Math.round(prevInterval * easeFactor));
     }
     state = 'review';
   } else if (numericRating === 4) {
     repetitions += 1;
-    if (repetitions === 1) {
+    if (prevInterval < 1) {
+      interval = 2;
+    } else if (prevInterval < 2) {
+      interval = 3;
+    } else if (prevInterval < 3) {
       interval = 4;
-    } else if (repetitions === 2) {
-      interval = 8;
     } else {
-      interval = Math.max(1, Math.round((interval || 1) * easeFactor * 1.3));
+      const hardNext = Math.max(prevInterval, Math.round(prevInterval * 1.15));
+      const goodNext = Math.max(hardNext + 1, Math.round(prevInterval * easeFactor));
+      interval = Math.max(goodNext + 1, Math.round(prevInterval * easeFactor * 1.25));
     }
-    easeFactor = Math.max(MIN_EASE, Number((easeFactor + 0.15).toFixed(2)));
+    easeFactor = Math.min(MAX_EASE, Number((easeFactor + 0.1).toFixed(2)));
     state = 'review';
   }
 

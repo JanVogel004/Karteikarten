@@ -618,8 +618,8 @@ function renderScopeProgress(summary) {
 
   const fmtPct = (v) => (s.total ? Math.round((v / s.total) * 100) : 0);
   legend.innerHTML = [
-    `<span class="legend-item"><span class="legend-dot seg-mastered"></span>Gemeistert (≥ 7 Tage): <strong>${s.mastered}</strong> (${fmtPct(s.mastered)}%)</span>`,
-    `<span class="legend-item"><span class="legend-dot seg-good"></span>Gut gelernt (&lt; 7 Tage): <strong>${s.good}</strong> (${fmtPct(s.good)}%)</span>`,
+    `<span class="legend-item"><span class="legend-dot seg-mastered"></span>Gemeistert (≥ 3 Tage): <strong>${s.mastered}</strong> (${fmtPct(s.mastered)}%)</span>`,
+    `<span class="legend-item"><span class="legend-dot seg-good"></span>Gut gelernt (&lt; 3 Tage): <strong>${s.good}</strong> (${fmtPct(s.good)}%)</span>`,
     `<span class="legend-item"><span class="legend-dot seg-learning"></span>Im Lernen: <strong>${s.inProgress}</strong> (${fmtPct(s.inProgress)}%)</span>`,
     `<span class="legend-item"><span class="legend-dot seg-new"></span>Neu: <strong>${s.newCount}</strong> (${fmtPct(s.newCount)}%)</span>`,
   ].join('');
@@ -868,7 +868,7 @@ function renderStudyCard() {
     .map((t) => `<span class="tag-chip">#${escapeHtml(t)}</span>`)
     .join('');
 
-  const prev = card.intervalPreview || { 1: '10 Min.', 2: '12 Std.', 3: '1 Tag', 4: '4 Tage' };
+  const prev = card.intervalPreview || { 1: '30 Min.', 2: '12 Std.', 3: '1 Tag', 4: '2 Tage' };
   $('#prev-1').textContent = prev[1];
   $('#prev-2').textContent = prev[2];
   $('#prev-3').textContent = prev[3];

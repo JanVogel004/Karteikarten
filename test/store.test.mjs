@@ -226,9 +226,9 @@ test('Store: computeDeckSummary & Ordner-Rollup zählen mastered, good, inProgre
 
   // c-learn: Nochmal -> learning
   store.recordReview('c-learn', 1);
-  // c-good: 1x Gut -> review (interval = 1 < 7)
+  // c-good: 1x Gut -> review (interval = 1 < 3)
   store.recordReview('c-good', 3);
-  // c-mast: 3x Gut -> review (interval >= 7)
+  // c-mast: 3x Gut -> review (interval = 3 >= 3)
   store.recordReview('c-mast', 3);
   store.recordReview('c-mast', 3);
   store.recordReview('c-mast', 3);

@@ -1,15 +1,15 @@
-const CACHE = 'kk-v6';
+const CACHE = 'kk-v7';
 
 const APP_ASSETS = [
   './',
   './index.html',
-  './styles.css?v=6',
+  './styles.css?v=7',
   './manifest.webmanifest',
   './icons/icon.svg',
   './icons/icon-192.png',
   './icons/icon-512.png',
   './icons/apple-touch-icon.png',
-  './js/main.js?v=6',
+  './js/main.js?v=7',
   './js/api-shim.js',
   './js/store.js',
   './js/sync.js',

@@ -10,7 +10,7 @@
   <link rel="icon" type="image/svg+xml" href="./icons/icon.svg" />
   <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
   <link rel="manifest" href="./manifest.webmanifest" />
-  <link rel="stylesheet" href="./styles.css?v=6" />
+  <link rel="stylesheet" href="./styles.css?v=7" />
 </head>
 <body>
   <!-- Erst-Einrichtungs-Screen -->
@@ -153,7 +153,7 @@
             <div id="stat-streak" class="stat-value">0 Tage</div>
           </div>
           <div class="stat-card">
-            <div class="stat-label">Gemeistert (≥ 7 Tage)</div>
+            <div class="stat-label">Gemeistert (≥ 3 Tage)</div>
             <div id="stat-mastered" class="stat-value">0 / 0</div>
           </div>
         </div>
@@ -254,8 +254,8 @@
             </div>
           </div>
           <div id="scope-progress-bar" class="stacked-bar" role="progressbar" aria-label="Lernfortschritt" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
-            <div class="bar-seg seg-mastered" style="width:0%" title="Gemeistert (≥ 7 Tage Intervall)"></div>
-            <div class="bar-seg seg-good" style="width:0%" title="Gut gelernt (&lt; 7 Tage Intervall)"></div>
+            <div class="bar-seg seg-mastered" style="width:0%" title="Gemeistert (≥ 3 Tage Intervall)"></div>
+            <div class="bar-seg seg-good" style="width:0%" title="Gut gelernt (&lt; 3 Tage Intervall)"></div>
             <div class="bar-seg seg-learning" style="width:0%" title="Im Lernen / Wiederholen"></div>
             <div class="bar-seg seg-new" style="width:100%" title="Neu / Noch nicht gelernt"></div>
           </div>
@@ -442,7 +442,7 @@
               <option value="due">Nur Fällige</option>
               <option value="new">Nur Neue</option>
               <option value="starred">Nur Favoriten ⭐</option>
-              <option value="mastered">Gemeistert (≥ 7 Tage)</option>
+              <option value="mastered">Gemeistert (≥ 3 Tage)</option>
             </select>
           </div>
           <div id="browser-results" class="cards-table"></div>
@@ -509,7 +509,7 @@
             <div id="rating-buttons" class="rating-buttons hidden">
               <button class="rate-btn rate-1" data-rating="1">
                 <span class="rate-title">1 · Nochmal</span>
-                <span id="prev-1" class="rate-sub">10 Min.</span>
+                <span id="prev-1" class="rate-sub">30 Min.</span>
               </button>
               <button class="rate-btn rate-2" data-rating="2">
                 <span class="rate-title">2 · Schwer</span>
@@ -521,7 +521,7 @@
               </button>
               <button class="rate-btn rate-4" data-rating="4">
                 <span class="rate-title">4 · Leicht</span>
-                <span id="prev-4" class="rate-sub">4 Tage</span>
+                <span id="prev-4" class="rate-sub">2 Tage</span>
               </button>
             </div>
           </div>
@@ -679,6 +679,6 @@
 
   <div id="toast" class="toast hidden"></div>
 
-  <script type="module" src="./js/main.js?v=6"></script>
+  <script type="module" src="./js/main.js?v=7"></script>
 </body>
 </html>
