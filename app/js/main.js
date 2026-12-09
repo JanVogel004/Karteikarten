@@ -436,9 +436,7 @@ async function loadDashboard() {
 
   const tiles = [];
   for (const folder of tree.folders || []) {
-    const pct = folder.summary.total
-      ? Math.round((folder.summary.mastered / folder.summary.total) * 100)
-      : 0;
+    const p = getProgressStats(folder.summary);
     const badge = folder.archived
       ? '<span class="badge badge-archived">⏸ Pausiert</span>'
       : `<span class="badge">${folder.summary.due} fällig</span>`;
@@ -449,15 +447,15 @@ async function loadDashboard() {
           ${badge}
         </div>
         <div class="deck-tile-footer">
-          <span class="muted">${folder.summary.total} Karten · ${folder.summary.mastered} gemeistert</span>
+          <span class="muted">${p.total} Karten · ${p.learnedPct}% gelernt</span>
           ${renderArchiveTileControl(folder)}
         </div>
-        <div class="progress-mini"><div style="width:${pct}%"></div></div>
+        ${renderMiniProgressBar(folder.summary)}
       </div>
     `);
   }
   for (const deck of tree.decks || []) {
-    const pct = deck.summary.total ? Math.round((deck.summary.mastered / deck.summary.total) * 100) : 0;
+    const p = getProgressStats(deck.summary);
     const badge = deck.archived
       ? '<span class="badge badge-archived">⏸ Pausiert</span>'
       : `<span class="badge">${deck.summary.due} fällig</span>`;
@@ -468,10 +466,10 @@ async function loadDashboard() {
           ${badge}
         </div>
         <div class="deck-tile-footer">
-          <span class="muted">${deck.summary.total} Karten · ${deck.summary.mastered} gemeistert</span>
+          <span class="muted">${p.total} Karten · ${p.learnedPct}% gelernt</span>
           ${renderArchiveTileControl(deck)}
         </div>
-        <div class="progress-mini"><div style="width:${pct}%"></div></div>
+        ${renderMiniProgressBar(deck.summary)}
       </div>
     `);
   }
@@ -563,6 +561,70 @@ function syncScopeArchiveControl(item) {
       : 'Alt / Pausiert (nicht mehr fällig)';
 }
 
+function getProgressStats(summary) {
+  const total = summary?.total || 0;
+  const mastered = summary?.mastered || 0;
+  const good = summary?.good || 0;
+  const inProgress = summary?.inProgress || 0;
+  const newCount = summary?.newCount ?? Math.max(0, total - mastered - good - inProgress);
+  const learned = mastered + good;
+  const learnedPct = total ? Math.round((learned / total) * 100) : 0;
+  const masteredPct = total ? (mastered / total) * 100 : 0;
+  const goodPct = total ? (good / total) * 100 : 0;
+  const learningPct = total ? (inProgress / total) * 100 : 0;
+  const newPct = total ? (newCount / total) * 100 : 0;
+  return { total, mastered, good, inProgress, newCount, learned, learnedPct, masteredPct, goodPct, learningPct, newPct };
+}
+
+function renderMiniProgressBar(summary) {
+  const s = getProgressStats(summary);
+  return `<div class="progress-mini" title="${s.learnedPct}% gelernt (${s.mastered} gemeistert, ${s.good} gut gelernt)"><div class="mini-mastered" style="width:${s.masteredPct.toFixed(1)}%"></div><div class="mini-good" style="width:${s.goodPct.toFixed(1)}%"></div></div>`;
+}
+
+function getMasteryStatus(s) {
+  if (s.total === 0) return { label: 'Leer', cls: 'badge-mastery-start' };
+  if (s.mastered === s.total) return { label: 'Komplett gemeistert', cls: 'badge-mastery-done' };
+  if (s.learned === 0 && s.inProgress === 0) return { label: 'Noch nicht gestartet', cls: 'badge-mastery-start' };
+  if (s.learnedPct < 30) return { label: 'Gerade gestartet', cls: 'badge-mastery-learning' };
+  if (s.learnedPct < 70) return { label: 'Gut im Lernen', cls: 'badge-mastery-good' };
+  if (s.learnedPct < 90 || s.mastered / s.total < 0.5) return { label: 'Gut beherrscht', cls: 'badge-mastery-good' };
+  return { label: 'Fast gemeistert', cls: 'badge-mastery-done' };
+}
+
+function renderScopeProgress(summary) {
+  const panel = $('#scope-progress-panel');
+  if (!panel) return;
+  const s = getProgressStats(summary);
+  const badge = $('#scope-mastery-badge');
+  const pctEl = $('#scope-progress-pct');
+  const subEl = $('#scope-progress-subtitle');
+  const bar = $('#scope-progress-bar');
+  const legend = $('#scope-progress-legend');
+
+  const status = getMasteryStatus(s);
+  badge.className = `badge ${status.cls}`;
+  badge.textContent = status.label;
+
+  pctEl.textContent = `${s.learnedPct}%`;
+  subEl.textContent = s.total
+    ? `${s.learned} von ${s.total} gelernt · ${s.mastered} gemeistert`
+    : 'Keine Karten vorhanden';
+
+  bar.setAttribute('aria-valuenow', String(s.learnedPct));
+  bar.querySelector('.seg-mastered').style.width = `${s.masteredPct.toFixed(2)}%`;
+  bar.querySelector('.seg-good').style.width = `${s.goodPct.toFixed(2)}%`;
+  bar.querySelector('.seg-learning').style.width = `${s.learningPct.toFixed(2)}%`;
+  bar.querySelector('.seg-new').style.width = `${(s.total ? s.newPct : 100).toFixed(2)}%`;
+
+  const fmtPct = (v) => (s.total ? Math.round((v / s.total) * 100) : 0);
+  legend.innerHTML = [
+    `<span class="legend-item"><span class="legend-dot seg-mastered"></span>Gemeistert (≥ 7 Tage): <strong>${s.mastered}</strong> (${fmtPct(s.mastered)}%)</span>`,
+    `<span class="legend-item"><span class="legend-dot seg-good"></span>Gut gelernt (&lt; 7 Tage): <strong>${s.good}</strong> (${fmtPct(s.good)}%)</span>`,
+    `<span class="legend-item"><span class="legend-dot seg-learning"></span>Im Lernen: <strong>${s.inProgress}</strong> (${fmtPct(s.inProgress)}%)</span>`,
+    `<span class="legend-item"><span class="legend-dot seg-new"></span>Neu: <strong>${s.newCount}</strong> (${fmtPct(s.newCount)}%)</span>`,
+  ].join('');
+}
+
 async function openScope(kind, targetPath) {
   await refreshTreeAndStats();
   state.selectedScope = { type: kind, path: targetPath };
@@ -587,9 +649,11 @@ async function openScope(kind, targetPath) {
     $('#scope-due').textContent = folder.summary.due;
     $('#scope-new').textContent = folder.summary.newCount;
     $('#scope-mastered').textContent = folder.summary.mastered;
+    renderScopeProgress(folder.summary);
 
     const subTiles = [
       ...(folder.folders || []).map((f) => {
+        const p = getProgressStats(f.summary);
         const badge = f.archived
           ? '<span class="badge badge-archived">⏸ Pausiert</span>'
           : `<span class="badge">${f.summary.due} fällig</span>`;
@@ -597,13 +661,14 @@ async function openScope(kind, targetPath) {
         <div class="deck-tile ${f.archived ? 'is-archived' : ''}" data-open-kind="folder" data-open-path="${escapeHtml(f.path)}">
           <div class="deck-tile-top"><strong>📁 ${escapeHtml(f.name)}</strong>${badge}</div>
           <div class="deck-tile-footer">
-            <span class="muted">${f.summary.total} Karten</span>
+            <span class="muted">${p.total} Karten · ${p.learnedPct}% gelernt</span>
             ${renderArchiveTileControl(f)}
           </div>
+          ${renderMiniProgressBar(f.summary)}
         </div>`;
       }),
       ...(folder.decks || []).map((d) => {
-        const pct = d.summary.total ? Math.round((d.summary.mastered / d.summary.total) * 100) : 0;
+        const p = getProgressStats(d.summary);
         const badge = d.archived
           ? '<span class="badge badge-archived">⏸ Pausiert</span>'
           : `<span class="badge">${d.summary.due} fällig</span>`;
@@ -619,10 +684,10 @@ async function openScope(kind, targetPath) {
             ${badge}
           </div>
           <div class="deck-tile-footer">
-            <span class="muted">${d.summary.total} Karten · ${d.summary.mastered} gemeistert</span>
+            <span class="muted">${p.total} Karten · ${p.learnedPct}% gelernt</span>
             ${renderArchiveTileControl(d)}
           </div>
-          <div class="progress-mini"><div style="width:${pct}%"></div></div>
+          ${renderMiniProgressBar(d.summary)}
         </div>`;
       }),
     ];
@@ -648,6 +713,7 @@ async function openScope(kind, targetPath) {
     $('#scope-due').textContent = deck.archived ? 0 : deck.summary.due;
     $('#scope-new').textContent = deck.summary.newCount;
     $('#scope-mastered').textContent = deck.summary.mastered;
+    renderScopeProgress(deck.summary);
     $('#scope-subdecks-panel').classList.add('hidden');
 
     state._scopeCards = deck.cards;

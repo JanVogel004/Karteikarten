@@ -10,7 +10,7 @@
   <link rel="icon" type="image/svg+xml" href="./icons/icon.svg" />
   <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
   <link rel="manifest" href="./manifest.webmanifest" />
-  <link rel="stylesheet" href="./styles.css?v=5" />
+  <link rel="stylesheet" href="./styles.css?v=6" />
 </head>
 <body>
   <!-- Erst-Einrichtungs-Screen -->
@@ -240,6 +240,26 @@
             <div class="stat-label">Gemeistert</div>
             <div id="scope-mastered" class="stat-value">0</div>
           </div>
+        </div>
+
+        <div id="scope-progress-panel" class="panel progress-overview-panel">
+          <div class="panel-header">
+            <div class="progress-title-wrap">
+              <h3>Lernstand &amp; Fortschritt</h3>
+              <span id="scope-mastery-badge" class="badge">Noch nicht gestartet</span>
+            </div>
+            <div class="progress-header-right">
+              <strong id="scope-progress-pct" class="progress-pct-big">0%</strong>
+              <span id="scope-progress-subtitle" class="muted">0 / 0 Karten gelernt</span>
+            </div>
+          </div>
+          <div id="scope-progress-bar" class="stacked-bar" role="progressbar" aria-label="Lernfortschritt" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+            <div class="bar-seg seg-mastered" style="width:0%" title="Gemeistert (≥ 7 Tage Intervall)"></div>
+            <div class="bar-seg seg-good" style="width:0%" title="Gut gelernt (&lt; 7 Tage Intervall)"></div>
+            <div class="bar-seg seg-learning" style="width:0%" title="Im Lernen / Wiederholen"></div>
+            <div class="bar-seg seg-new" style="width:100%" title="Neu / Noch nicht gelernt"></div>
+          </div>
+          <div id="scope-progress-legend" class="progress-legend"></div>
         </div>
 
         <div id="scope-subdecks-panel" class="panel">
@@ -659,6 +679,6 @@
 
   <div id="toast" class="toast hidden"></div>
 
-  <script type="module" src="./js/main.js?v=5"></script>
+  <script type="module" src="./js/main.js?v=6"></script>
 </body>
 </html>

@@ -227,18 +227,29 @@ export class DataStore {
     let total = cards.length;
     let due = 0;
     let newCount = 0;
+    let inProgress = 0;
+    let good = 0;
     let mastered = 0;
     let starred = 0;
 
     for (const card of cards) {
       const prog = progressMap[card.id] || createDefaultProgress();
-      if (prog.state === 'new') newCount += 1;
+      if (prog.state === 'new') {
+        newCount += 1;
+      } else if (prog.state === 'review') {
+        if ((prog.interval || 0) >= 7) {
+          mastered += 1;
+        } else {
+          good += 1;
+        }
+      } else {
+        inProgress += 1;
+      }
       if (isCardDue(prog, now)) due += 1;
-      if (prog.state === 'review' && (prog.interval || 0) >= 7) mastered += 1;
       if (prog.starred) starred += 1;
     }
 
-    return { total, due, newCount, mastered, starred };
+    return { total, due, newCount, inProgress, good, mastered, starred };
   }
 
   getTree() {
@@ -253,7 +264,7 @@ export class DataStore {
       directlyArchived: this.isDirectlyArchived(folderPath),
       folders: [],
       decks: [],
-      summary: { total: 0, due: 0, rawDue: 0, newCount: 0, mastered: 0, starred: 0 },
+      summary: { total: 0, due: 0, rawDue: 0, newCount: 0, inProgress: 0, good: 0, mastered: 0, starred: 0 },
     });
 
     const root = makeFolderNode('Themen', '');
@@ -311,13 +322,15 @@ export class DataStore {
       node.folders.sort((a, b) => a.name.localeCompare(b.name, 'de'));
       node.decks.sort((a, b) => a.name.localeCompare(b.name, 'de'));
 
-      const sum = { total: 0, due: 0, rawDue: 0, newCount: 0, mastered: 0, starred: 0 };
+      const sum = { total: 0, due: 0, rawDue: 0, newCount: 0, inProgress: 0, good: 0, mastered: 0, starred: 0 };
       for (const child of node.folders) {
         sortAndRollup(child);
         sum.total += child.summary.total;
         sum.due += child.summary.due;
         sum.rawDue += child.summary.rawDue;
         sum.newCount += child.summary.newCount;
+        sum.inProgress += child.summary.inProgress;
+        sum.good += child.summary.good;
         sum.mastered += child.summary.mastered;
         sum.starred += child.summary.starred;
       }
@@ -326,6 +339,8 @@ export class DataStore {
         sum.due += d.summary.due;
         sum.rawDue += d.summary.rawDue;
         sum.newCount += d.summary.newCount;
+        sum.inProgress += d.summary.inProgress;
+        sum.good += d.summary.good;
         sum.mastered += d.summary.mastered;
         sum.starred += d.summary.starred;
       }

@@ -203,3 +203,51 @@ test('Store: moveDecksToFolder verschiebt mehrere Stapel in neuen Ordner und beh
   assert.equal(moved1.cards[0].progress.state, 'review');
   assert.equal(moved2.archived, true);
 });
+
+test('Store: computeDeckSummary & Ordner-Rollup zählen mastered, good, inProgress und newCount exakt', async () => {
+  const storage = createMemoryStorage();
+  const backend = new LocalBackend(storage);
+  const store = new DataStore(backend, storage, 'test');
+  store.applyRemote(await backend.loadRemote());
+
+  store.importToFolder(
+    'Physik/Thermodynamik',
+    'Set A.json',
+    JSON.stringify({
+      title: 'Set A',
+      cards: [
+        { id: 'c-new', question: 'Q1', answer: 'A1' },
+        { id: 'c-learn', question: 'Q2', answer: 'A2' },
+        { id: 'c-good', question: 'Q3', answer: 'A3' },
+        { id: 'c-mast', question: 'Q4', answer: 'A4' },
+      ],
+    })
+  );
+
+  // c-learn: Nochmal -> learning
+  store.recordReview('c-learn', 1);
+  // c-good: 1x Gut -> review (interval = 1 < 7)
+  store.recordReview('c-good', 3);
+  // c-mast: 3x Gut -> review (interval >= 7)
+  store.recordReview('c-mast', 3);
+  store.recordReview('c-mast', 3);
+  store.recordReview('c-mast', 3);
+
+  const tree = store.getTree();
+  assert.equal(
+    tree.summary.mastered + tree.summary.good + tree.summary.inProgress + tree.summary.newCount,
+    tree.summary.total
+  );
+
+  const physik = tree.folders.find((f) => f.path === 'Physik');
+  const thermo = physik.folders.find((f) => f.path === 'Physik/Thermodynamik');
+  assert.equal(physik.summary.total, 4);
+  assert.equal(physik.summary.newCount, 1);
+  assert.equal(physik.summary.inProgress, 1);
+  assert.equal(physik.summary.good, 1);
+  assert.equal(physik.summary.mastered, 1);
+  assert.equal(thermo.summary.mastered, 1);
+  assert.equal(thermo.summary.good, 1);
+  assert.equal(thermo.summary.inProgress, 1);
+  assert.equal(thermo.summary.newCount, 1);
+});
