@@ -429,6 +429,69 @@ export class DataStore {
     return { deleted: cleanRel };
   }
 
+  moveDecksToFolder(deckPaths, targetFolder) {
+    if (!Array.isArray(deckPaths) || deckPaths.length === 0) {
+      throw new Error('Bitte mindestens ein Kartenset auswählen.');
+    }
+
+    const folderParts = cleanRelPath(targetFolder)
+      .split('/')
+      .map(sanitizeSegment)
+      .filter(Boolean);
+    if (folderParts.length === 0) {
+      throw new Error('Bitte einen gültigen Ordnernamen angeben.');
+    }
+    const cleanFolder = folderParts.join('/');
+
+    const mergedFiles = this._currentMergedFiles();
+    const occupied = new Set(Object.keys(mergedFiles));
+    const uniqueInputs = [...new Set(deckPaths.map((p) => cleanRelPath(p)).filter(Boolean))];
+    const remapMap = new Map();
+    const movedPaths = [];
+
+    for (const oldRel of uniqueInputs) {
+      const oldRepoPath = `themen/${oldRel}`;
+      const content = mergedFiles[oldRepoPath];
+      if (content === undefined || !oldRel.toLowerCase().endsWith('.json')) {
+        continue;
+      }
+
+      const fileName = oldRel.split('/').pop();
+      const baseName = fileName.replace(/\.json$/i, '');
+      let newRel = `${cleanFolder}/${fileName}`;
+      if (newRel === oldRel) {
+        continue;
+      }
+
+      let counter = 1;
+      while (occupied.has(`themen/${newRel}`)) {
+        newRel = `${cleanFolder}/${baseName}-${counter}.json`;
+        counter += 1;
+      }
+
+      const newRepoPath = `themen/${newRel}`;
+      occupied.delete(oldRepoPath);
+      occupied.add(newRepoPath);
+      this._queueWrite(newRepoPath, content);
+      this._queueDelete(oldRepoPath);
+      remapMap.set(oldRel, newRel);
+      movedPaths.push({ oldPath: oldRel, newPath: newRel });
+    }
+
+    if (remapMap.size > 0) {
+      this._remapArchivedPaths((p) => remapMap.get(p) || p);
+    } else if (movedPaths.length === 0) {
+      this._queueWrite(`themen/${cleanFolder}/.gitkeep`, '');
+    }
+
+    this._commitLocalChange(true);
+    return {
+      targetFolder: cleanFolder,
+      movedCount: movedPaths.length,
+      movedPaths,
+    };
+  }
+
   getDeck(relPath) {
     const cleanRel = cleanRelPath(relPath);
     const deck = this.model.decks[cleanRel];

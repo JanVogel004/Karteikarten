@@ -171,3 +171,35 @@ test('Store: Alt/Pausiert blendet einzelne Sets und ganze Ordner aus Fälligkeit
   assert.equal(store.getStudyQueue({ scopePath: 'EV', mode: 'due' }).length, 5);
   assert.equal(store.isPathArchived(deckB.path), false);
 });
+
+test('Store: moveDecksToFolder verschiebt mehrere Stapel in neuen Ordner und behält Lernstände & Archiv-Status', async () => {
+  const storage = createMemoryStorage();
+  const backend = new LocalBackend(storage);
+  const store = new DataStore(backend, storage, 'test');
+  store.applyRemote(await backend.loadRemote());
+
+  store.createFolder('EV und E Storages');
+  const d1 = store.createDeck('EV und E Storages', 'Stapel 1', '', [
+    { id: 'm1', front: 'Frage 1', back: 'Antwort 1' },
+  ]);
+  const d2 = store.createDeck('EV und E Storages', 'Stapel 2', '', [
+    { id: 'm2', front: 'Frage 2', back: 'Antwort 2' },
+  ]);
+
+  store.recordReview('m1', 3);
+  store.toggleArchive(d2.path, true);
+
+  const res = store.moveDecksToFolder([d1.path, d2.path], 'EV und E Storages/Deutsch');
+  assert.equal(res.targetFolder, 'EV und E Storages/Deutsch');
+  assert.equal(res.movedCount, 2);
+
+  // Alte Pfade existieren nicht mehr
+  assert.throws(() => store.getDeck(d1.path));
+  assert.throws(() => store.getDeck(d2.path));
+
+  // Neue Pfade enthalten Karten & behalten Lernstand und Archiv-Status
+  const moved1 = store.getDeck('EV und E Storages/Deutsch/Stapel 1.json');
+  const moved2 = store.getDeck('EV und E Storages/Deutsch/Stapel 2.json');
+  assert.equal(moved1.cards[0].progress.state, 'review');
+  assert.equal(moved2.archived, true);
+});

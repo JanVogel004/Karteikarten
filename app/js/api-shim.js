@@ -57,6 +57,10 @@ export function createApi(store) {
       );
     }
 
+    if (method === 'POST' && pathname === '/api/decks/move') {
+      return store.moveDecksToFolder(body.deckPaths, body.targetFolder);
+    }
+
     if (method === 'POST' && pathname === '/api/upload') {
       return store.importToFolder(
         body.folderPath || '',

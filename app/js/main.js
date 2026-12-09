@@ -1372,6 +1372,34 @@ function setupEvents() {
     });
   });
 
+  $('#btn-move-selected-decks').addEventListener('click', async () => {
+    if (state.selectedDecks.size === 0) return;
+    const base =
+      state.selectedScope.type === 'folder' && state.selectedScope.path
+        ? `${state.selectedScope.path}/`
+        : '';
+    const target = await uiPrompt(
+      'In neuen Ordner verschieben',
+      base,
+      'Pfad / Name des neuen Ordners (z. B. "EV und E Storages/Deutsch"):'
+    );
+    if (!target || !target.trim()) return;
+    try {
+      const res = await api('/api/decks/move', {
+        method: 'POST',
+        body: JSON.stringify({
+          deckPaths: [...state.selectedDecks],
+          targetFolder: target.trim(),
+        }),
+      });
+      state.selectedDecks.clear();
+      await openScope('folder', res.targetFolder);
+      showToast(`${res.movedCount} Stapel in "${res.targetFolder}" verschoben.`);
+    } catch (err) {
+      showToast(err.message, true);
+    }
+  });
+
   // Scope View Buttons
   $('#btn-scope-study-due').addEventListener('click', () =>
     startStudy(state.selectedScope.path, state.selectedScope.title, 'due')
