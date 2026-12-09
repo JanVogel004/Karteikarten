@@ -10,7 +10,7 @@
   <link rel="icon" type="image/svg+xml" href="./icons/icon.svg" />
   <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
   <link rel="manifest" href="./manifest.webmanifest" />
-  <link rel="stylesheet" href="./styles.css?v=3" />
+  <link rel="stylesheet" href="./styles.css?v=4" />
 </head>
 <body>
   <!-- Erst-Einrichtungs-Screen -->
@@ -142,6 +142,7 @@
           <div class="stat-card accent">
             <div class="stat-label">Heute fällig</div>
             <div id="stat-due" class="stat-value">0</div>
+            <div id="stat-archived-hint" class="stat-sub muted small hidden"></div>
           </div>
           <div class="stat-card">
             <div class="stat-label">Heute gelernt</div>
@@ -206,6 +207,10 @@
             <div id="scope-type-badge" class="badge">ORDNER</div>
             <h1 id="scope-title">Thema</h1>
             <p id="scope-desc" class="muted"></p>
+            <label id="scope-archive-label" class="archive-toggle-chip" title="Aus 'Heute fällig' ausblenden (z. B. alte Themen / erledigte Prüfungen)">
+              <input id="scope-archive-cb" type="checkbox" />
+              <span id="scope-archive-text">Alt / Pausiert (nicht mehr fällig)</span>
+            </label>
           </div>
           <div class="scope-actions">
             <button id="btn-scope-study-due" class="btn btn-primary">▶ Fällige lernen</button>
@@ -653,6 +658,6 @@
 
   <div id="toast" class="toast hidden"></div>
 
-  <script type="module" src="./js/main.js?v=3"></script>
+  <script type="module" src="./js/main.js?v=4"></script>
 </body>
 </html>

@@ -122,3 +122,52 @@ test('Store: getStudyQueue mit deckPaths liefert nur Karten der ausgewählten St
   assert.deepEqual(ids, ['c1', 'c2', 'c3']);
   assert.equal(ids.includes(deck3.cards[0].id), false);
 });
+
+test('Store: Alt/Pausiert blendet einzelne Sets und ganze Ordner aus Fälligkeiten aus', async () => {
+  const storage = createMemoryStorage();
+  const backend = new LocalBackend(storage);
+  const store = new DataStore(backend, storage, 'test');
+  store.applyRemote(await backend.loadRemote());
+
+  // Ausgangslage: 4 Karten aus Willkommen.json
+  const initialTree = store.getTree();
+  const baseDue = initialTree.summary.due;
+  assert.equal(baseDue, 4);
+
+  store.createFolder('EV/English');
+  const deckA = store.createDeck('EV', 'Deutsch', '', [
+    { id: 'd1', front: 'D1', back: 'A1' },
+    { id: 'd2', front: 'D2', back: 'A2' },
+  ]);
+  const deckB = store.createDeck('EV/English', 'Altklausur', '', [
+    { id: 'e1', front: 'E1', back: 'A1' },
+    { id: 'e2', front: 'E2', back: 'A2' },
+    { id: 'e3', front: 'E3', back: 'A3' },
+  ]);
+
+  assert.equal(store.getTree().summary.due, baseDue + 5);
+
+  // 1. Einzelnes Set pausieren
+  store.toggleArchive(deckA.path, true);
+  assert.equal(store.getTree().summary.due, baseDue + 3);
+  const globalDue1 = store.getStudyQueue({ mode: 'due' }).map((c) => c.id);
+  assert.equal(globalDue1.includes('d1'), false);
+  assert.equal(globalDue1.includes('e1'), true);
+
+  // Direkter Aufruf des einzelnen Sets oder mode: 'all' funktioniert weiterhin
+  assert.equal(store.getStudyQueue({ scopePath: deckA.path, mode: 'due' }).length, 2);
+  assert.equal(store.getStudyQueue({ scopePath: 'EV', mode: 'all' }).length, 5);
+
+  // 2. Ganzen Ordner EV/English pausieren (vererbt an deckB)
+  store.toggleArchive('EV/English', true);
+  assert.equal(store.getTree().summary.due, baseDue);
+  const evDue = store.getStudyQueue({ scopePath: 'EV', mode: 'due' });
+  assert.equal(evDue.length, 0);
+
+  // 3. Wieder aktivieren stellt Fälligkeiten wieder her
+  store.toggleArchive(deckA.path, false);
+  store.toggleArchive('EV/English', false);
+  assert.equal(store.getTree().summary.due, baseDue + 5);
+  assert.equal(store.getStudyQueue({ scopePath: 'EV', mode: 'due' }).length, 5);
+  assert.equal(store.isPathArchived(deckB.path), false);
+});

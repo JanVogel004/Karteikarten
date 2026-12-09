@@ -314,8 +314,13 @@ function renderFolderTree() {
     for (const folder of node.folders || []) {
       const isSelected = state.selectedScope.type === 'folder' && state.selectedScope.path === folder.path;
       const isCollapsed = state.collapsedFolders.has(folder.path);
+      const countBadge = folder.archived
+        ? '<span class="tree-count archived" title="Alt / Pausiert (nicht fällig)">⏸</span>'
+        : folder.summary.due > 0
+          ? `<span class="tree-count due">${folder.summary.due}</span>`
+          : `<span class="tree-count">${folder.summary.total}</span>`;
       parts.push(`
-        <div class="tree-node ${isSelected ? 'active' : ''}" data-kind="folder" data-path="${escapeHtml(folder.path)}" style="padding-left: ${8 + depth * 14}px">
+        <div class="tree-node ${isSelected ? 'active' : ''} ${folder.archived ? 'is-archived' : ''}" data-kind="folder" data-path="${escapeHtml(folder.path)}" style="padding-left: ${8 + depth * 14}px">
           <div class="tree-label">
             <button class="tree-folder-toggle" data-toggle-folder="${escapeHtml(folder.path)}" aria-label="${isCollapsed ? 'Ordner ausklappen' : 'Ordner einklappen'}" title="${isCollapsed ? 'Ordner ausklappen' : 'Ordner einklappen'}">
               <span class="tree-chevron">${isCollapsed ? '▸' : '▾'}</span>
@@ -325,10 +330,11 @@ function renderFolderTree() {
           </div>
           <div class="tree-meta">
             <div class="tree-node-actions">
+              <button class="icon-btn act-archive" data-path="${escapeHtml(folder.path)}" title="${folder.directlyArchived ? 'Wieder aktivieren' : 'Als Alt / Pausiert abhaken'}">${folder.directlyArchived ? '▶' : '⏸'}</button>
               <button class="icon-btn act-rename" data-path="${escapeHtml(folder.path)}" title="Umbenennen">✏️</button>
               <button class="icon-btn act-delete" data-path="${escapeHtml(folder.path)}" title="Löschen">🗑️</button>
             </div>
-            ${folder.summary.due > 0 ? `<span class="tree-count due">${folder.summary.due}</span>` : `<span class="tree-count">${folder.summary.total}</span>`}
+            ${countBadge}
           </div>
         </div>
       `);
@@ -339,18 +345,24 @@ function renderFolderTree() {
 
     for (const deck of node.decks || []) {
       const isSelected = state.selectedScope.type === 'deck' && state.selectedScope.path === deck.path;
+      const countBadge = deck.archived
+        ? '<span class="tree-count archived" title="Alt / Pausiert (nicht fällig)">⏸</span>'
+        : deck.summary.due > 0
+          ? `<span class="tree-count due">${deck.summary.due}</span>`
+          : `<span class="tree-count">${deck.summary.total}</span>`;
       parts.push(`
-        <div class="tree-node ${isSelected ? 'active' : ''}" data-kind="deck" data-path="${escapeHtml(deck.path)}" style="padding-left: ${8 + depth * 14}px">
+        <div class="tree-node ${isSelected ? 'active' : ''} ${deck.archived ? 'is-archived' : ''}" data-kind="deck" data-path="${escapeHtml(deck.path)}" style="padding-left: ${8 + depth * 14}px">
           <div class="tree-label">
             <span>📄</span>
             <span title="${escapeHtml(deck.title)}">${escapeHtml(deck.title)}</span>
           </div>
           <div class="tree-meta">
             <div class="tree-node-actions">
+              <button class="icon-btn act-archive" data-path="${escapeHtml(deck.path)}" title="${deck.directlyArchived ? 'Wieder aktivieren' : 'Als Alt / Pausiert abhaken'}">${deck.directlyArchived ? '▶' : '⏸'}</button>
               <button class="icon-btn act-rename" data-path="${escapeHtml(deck.path)}" title="Umbenennen">✏️</button>
               <button class="icon-btn act-delete" data-path="${escapeHtml(deck.path)}" title="Löschen">🗑️</button>
             </div>
-            ${deck.summary.due > 0 ? `<span class="tree-count due">${deck.summary.due}</span>` : `<span class="tree-count">${deck.summary.total}</span>`}
+            ${countBadge}
           </div>
         </div>
       `);
@@ -389,10 +401,32 @@ function renderActivityChart(last7Days = []) {
     .join('');
 }
 
+function renderArchiveTileControl(item) {
+  const checked = Boolean(item.archived);
+  const inherited = checked && !item.directlyArchived;
+  const labelTitle = inherited
+    ? 'Über übergeordneten Ordner pausiert'
+    : 'Alt / Pausiert (aus Fälligkeiten ausblenden)';
+  return `
+    <label class="tile-archive-wrap ${checked ? 'checked' : ''}" title="${labelTitle}">
+      <input type="checkbox" class="tile-archive-cb" data-archive-path="${escapeHtml(item.path)}" ${checked ? 'checked' : ''} ${inherited ? 'disabled' : ''} />
+      Alt / Aus
+    </label>
+  `;
+}
+
 async function loadDashboard() {
   await refreshTreeAndStats();
   const { stats, tree } = state;
   $('#stat-due').textContent = stats.summary.due;
+  const archivedHint = $('#stat-archived-hint');
+  const archivedCount = tree.summary.archivedCount || 0;
+  if (archivedCount > 0) {
+    archivedHint.textContent = `${archivedCount} ${archivedCount === 1 ? 'Bereich' : 'Bereiche'} pausiert`;
+    archivedHint.classList.remove('hidden');
+  } else {
+    archivedHint.classList.add('hidden');
+  }
   $('#stat-today').textContent = stats.todayReviews;
   $('#stat-streak').textContent = `${stats.streak} ${stats.streak === 1 ? 'Tag' : 'Tage'}`;
   $('#stat-mastered').textContent = `${stats.summary.mastered} / ${stats.summary.total}`;
@@ -405,26 +439,38 @@ async function loadDashboard() {
     const pct = folder.summary.total
       ? Math.round((folder.summary.mastered / folder.summary.total) * 100)
       : 0;
+    const badge = folder.archived
+      ? '<span class="badge badge-archived">⏸ Pausiert</span>'
+      : `<span class="badge">${folder.summary.due} fällig</span>`;
     tiles.push(`
-      <div class="deck-tile" data-open-kind="folder" data-open-path="${escapeHtml(folder.path)}">
+      <div class="deck-tile ${folder.archived ? 'is-archived' : ''}" data-open-kind="folder" data-open-path="${escapeHtml(folder.path)}">
         <div class="deck-tile-top">
           <strong>📁 ${escapeHtml(folder.name)}</strong>
-          <span class="badge">${folder.summary.due} fällig</span>
+          ${badge}
         </div>
-        <div class="muted small">${folder.summary.total} Karten · ${folder.summary.mastered} gemeistert</div>
+        <div class="deck-tile-footer">
+          <span class="muted">${folder.summary.total} Karten · ${folder.summary.mastered} gemeistert</span>
+          ${renderArchiveTileControl(folder)}
+        </div>
         <div class="progress-mini"><div style="width:${pct}%"></div></div>
       </div>
     `);
   }
   for (const deck of tree.decks || []) {
     const pct = deck.summary.total ? Math.round((deck.summary.mastered / deck.summary.total) * 100) : 0;
+    const badge = deck.archived
+      ? '<span class="badge badge-archived">⏸ Pausiert</span>'
+      : `<span class="badge">${deck.summary.due} fällig</span>`;
     tiles.push(`
-      <div class="deck-tile" data-open-kind="deck" data-open-path="${escapeHtml(deck.path)}">
+      <div class="deck-tile ${deck.archived ? 'is-archived' : ''}" data-open-kind="deck" data-open-path="${escapeHtml(deck.path)}">
         <div class="deck-tile-top">
           <strong>📄 ${escapeHtml(deck.title)}</strong>
-          <span class="badge">${deck.summary.due} fällig</span>
+          ${badge}
         </div>
-        <div class="muted small">${deck.summary.total} Karten · ${deck.summary.mastered} gemeistert</div>
+        <div class="deck-tile-footer">
+          <span class="muted">${deck.summary.total} Karten · ${deck.summary.mastered} gemeistert</span>
+          ${renderArchiveTileControl(deck)}
+        </div>
         <div class="progress-mini"><div style="width:${pct}%"></div></div>
       </div>
     `);
@@ -502,6 +548,21 @@ function updateMultiDeckBar() {
   }
 }
 
+function syncScopeArchiveControl(item) {
+  const cb = $('#scope-archive-cb');
+  const label = $('#scope-archive-label');
+  const text = $('#scope-archive-text');
+  const isArchived = Boolean(item?.archived);
+  const isDirect = Boolean(item?.directlyArchived);
+  cb.checked = isArchived;
+  cb.disabled = isArchived && !isDirect;
+  label.classList.toggle('is-archived', isArchived);
+  text.textContent =
+    isArchived && !isDirect
+      ? 'Über übergeordneten Ordner pausiert'
+      : 'Alt / Pausiert (nicht mehr fällig)';
+}
+
 async function openScope(kind, targetPath) {
   await refreshTreeAndStats();
   state.selectedScope = { type: kind, path: targetPath };
@@ -521,23 +582,33 @@ async function openScope(kind, targetPath) {
     $('#scope-type-badge').textContent = 'THEMEN-ORDNER';
     $('#scope-title').textContent = `📁 ${folder.name}`;
     $('#scope-desc').textContent = `Ordnerpfad: themen/${folder.path}`;
+    syncScopeArchiveControl(folder);
     $('#scope-total').textContent = folder.summary.total;
     $('#scope-due').textContent = folder.summary.due;
     $('#scope-new').textContent = folder.summary.newCount;
     $('#scope-mastered').textContent = folder.summary.mastered;
 
     const subTiles = [
-      ...(folder.folders || []).map(
-        (f) => `
-        <div class="deck-tile" data-open-kind="folder" data-open-path="${escapeHtml(f.path)}">
-          <div class="deck-tile-top"><strong>📁 ${escapeHtml(f.name)}</strong><span class="badge">${f.summary.due} fällig</span></div>
-          <div class="muted small">${f.summary.total} Karten</div>
-        </div>`
-      ),
+      ...(folder.folders || []).map((f) => {
+        const badge = f.archived
+          ? '<span class="badge badge-archived">⏸ Pausiert</span>'
+          : `<span class="badge">${f.summary.due} fällig</span>`;
+        return `
+        <div class="deck-tile ${f.archived ? 'is-archived' : ''}" data-open-kind="folder" data-open-path="${escapeHtml(f.path)}">
+          <div class="deck-tile-top"><strong>📁 ${escapeHtml(f.name)}</strong>${badge}</div>
+          <div class="deck-tile-footer">
+            <span class="muted">${f.summary.total} Karten</span>
+            ${renderArchiveTileControl(f)}
+          </div>
+        </div>`;
+      }),
       ...(folder.decks || []).map((d) => {
         const pct = d.summary.total ? Math.round((d.summary.mastered / d.summary.total) * 100) : 0;
+        const badge = d.archived
+          ? '<span class="badge badge-archived">⏸ Pausiert</span>'
+          : `<span class="badge">${d.summary.due} fällig</span>`;
         return `
-        <div class="deck-tile selectable" data-open-kind="deck" data-open-path="${escapeHtml(d.path)}">
+        <div class="deck-tile selectable ${d.archived ? 'is-archived' : ''}" data-open-kind="deck" data-open-path="${escapeHtml(d.path)}">
           <div class="deck-tile-top">
             <div class="deck-tile-title-row">
               <label class="deck-select-wrap" title="Stapel für gemeinsames Lernen auswählen">
@@ -545,9 +616,12 @@ async function openScope(kind, targetPath) {
               </label>
               <strong>📄 ${escapeHtml(d.title)}</strong>
             </div>
-            <span class="badge">${d.summary.due} fällig</span>
+            ${badge}
           </div>
-          <div class="muted small">${d.summary.total} Karten · ${d.summary.mastered} gemeistert</div>
+          <div class="deck-tile-footer">
+            <span class="muted">${d.summary.total} Karten · ${d.summary.mastered} gemeistert</span>
+            ${renderArchiveTileControl(d)}
+          </div>
           <div class="progress-mini"><div style="width:${pct}%"></div></div>
         </div>`;
       }),
@@ -569,8 +643,9 @@ async function openScope(kind, targetPath) {
     $('#scope-type-badge').textContent = 'KARTENSET';
     $('#scope-title').textContent = `📄 ${deck.title}`;
     $('#scope-desc').textContent = deck.description || `Datei: themen/${deck.path}`;
+    syncScopeArchiveControl(deck);
     $('#scope-total').textContent = deck.summary.total;
-    $('#scope-due').textContent = deck.summary.due;
+    $('#scope-due').textContent = deck.archived ? 0 : deck.summary.due;
     $('#scope-new').textContent = deck.summary.newCount;
     $('#scope-mastered').textContent = deck.summary.mastered;
     $('#scope-subdecks-panel').classList.add('hidden');
@@ -1121,6 +1196,28 @@ function setupEvents() {
       return;
     }
 
+    const archiveBtn = e.target.closest('.act-archive');
+    if (archiveBtn) {
+      e.stopPropagation();
+      try {
+        const res = await api('/api/archive', {
+          method: 'POST',
+          body: JSON.stringify({ path: archiveBtn.dataset.path }),
+        });
+        if (state.activeView === 'dashboard') {
+          await loadDashboard();
+        } else if (state.activeView === 'scope' && state.selectedScope.path) {
+          await openScope(state.selectedScope.type, state.selectedScope.path);
+        } else {
+          await refreshTreeAndStats();
+        }
+        showToast(res.archived ? 'Als alt markiert – aus Fälligkeiten ausgeblendet.' : 'Wieder aktiviert – Fälligkeiten aktiv.');
+      } catch (err) {
+        showToast(err.message, true);
+      }
+      return;
+    }
+
     const renameBtn = e.target.closest('.act-rename');
     if (renameBtn) {
       e.stopPropagation();
@@ -1171,10 +1268,46 @@ function setupEvents() {
   $('#qa-new-folder').addEventListener('click', () => $('#btn-new-folder').click());
 
   document.addEventListener('click', (e) => {
-    if (e.target.closest('.deck-select-wrap')) return;
+    if (e.target.closest('.deck-select-wrap, .tile-archive-wrap')) return;
     const tile = e.target.closest('.deck-tile');
     if (tile) {
       openScope(tile.dataset.openKind, tile.dataset.openPath);
+    }
+  });
+
+  // Archive / Pause Toggle auf Dashboard-Kacheln, Sub-Kacheln & Scope-Header
+  document.addEventListener('change', async (e) => {
+    const cb = e.target.closest('.tile-archive-cb');
+    if (!cb) return;
+    try {
+      const res = await api('/api/archive', {
+        method: 'POST',
+        body: JSON.stringify({ path: cb.dataset.archivePath, archived: cb.checked }),
+      });
+      if (state.activeView === 'dashboard') {
+        await loadDashboard();
+      } else if (state.activeView === 'scope' && state.selectedScope.path) {
+        await openScope(state.selectedScope.type, state.selectedScope.path);
+      } else {
+        await refreshTreeAndStats();
+      }
+      showToast(res.archived ? 'Als alt markiert – aus Fälligkeiten ausgeblendet.' : 'Wieder aktiviert – Fälligkeiten aktiv.');
+    } catch (err) {
+      showToast(err.message, true);
+    }
+  });
+
+  $('#scope-archive-cb').addEventListener('change', async (e) => {
+    if (!state.selectedScope.path) return;
+    try {
+      const res = await api('/api/archive', {
+        method: 'POST',
+        body: JSON.stringify({ path: state.selectedScope.path, archived: e.target.checked }),
+      });
+      await openScope(state.selectedScope.type, state.selectedScope.path);
+      showToast(res.archived ? 'Als alt markiert – aus Fälligkeiten ausgeblendet.' : 'Wieder aktiviert – Fälligkeiten aktiv.');
+    } catch (err) {
+      showToast(err.message, true);
     }
   });
 

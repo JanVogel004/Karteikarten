@@ -111,7 +111,8 @@ export class GitHubBackend {
         entry.type === 'blob' &&
         (entry.path.startsWith('themen/') ||
           entry.path === 'data/progress.json' ||
-          entry.path === 'data/stats.json')
+          entry.path === 'data/stats.json' ||
+          entry.path === 'data/settings.json')
     );
 
     const paths = {};

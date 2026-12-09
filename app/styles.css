@@ -403,6 +403,15 @@ body.is-resizing .sidebar {
   font-weight: 600;
 }
 
+.tree-count.archived {
+  background: rgba(245, 158, 11, 0.14);
+  color: var(--warn);
+}
+
+.tree-node.is-archived {
+  opacity: 0.62;
+}
+
 .tree-node-actions {
   display: none;
   gap: 2px;
@@ -558,6 +567,10 @@ body.is-resizing .sidebar {
   margin-top: 4px;
 }
 
+.stat-sub {
+  margin-top: 4px;
+}
+
 .activity-chart {
   display: flex;
   align-items: flex-end;
@@ -647,6 +660,89 @@ body.is-resizing .sidebar {
   border-color: var(--primary);
   background: rgba(99, 102, 241, 0.1);
   box-shadow: 0 0 0 1px var(--primary);
+}
+
+.deck-tile.is-archived {
+  opacity: 0.68;
+  border-style: dashed;
+}
+
+.deck-tile-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.tile-archive-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  cursor: pointer;
+  padding: 2px 7px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--bg-elevated);
+  white-space: nowrap;
+  flex-shrink: 0;
+  touch-action: manipulation;
+}
+
+.tile-archive-wrap:hover {
+  border-color: var(--warn);
+  color: var(--text);
+}
+
+.tile-archive-wrap.checked {
+  color: var(--warn);
+  border-color: rgba(245, 158, 11, 0.5);
+  background: rgba(245, 158, 11, 0.1);
+}
+
+.tile-archive-cb {
+  width: 14px;
+  height: 14px;
+  accent-color: var(--warn);
+  cursor: pointer;
+  margin: 0;
+}
+
+.badge-archived {
+  background: rgba(245, 158, 11, 0.16);
+  color: var(--warn);
+}
+
+.archive-toggle-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 8px;
+  padding: 6px 11px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  font-size: 0.84rem;
+  font-weight: 500;
+  color: var(--text-muted);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.archive-toggle-chip input {
+  width: 15px;
+  height: 15px;
+  accent-color: var(--warn);
+  cursor: pointer;
+  margin: 0;
+}
+
+.archive-toggle-chip.is-archived {
+  border-color: rgba(245, 158, 11, 0.55);
+  background: rgba(245, 158, 11, 0.12);
+  color: var(--warn);
+  font-weight: 600;
 }
 
 .deck-tile-top {

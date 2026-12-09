@@ -66,6 +66,23 @@ export function parseProgressJson(text) {
   }
 }
 
+export function parseSettingsJson(text) {
+  try {
+    const parsed = text ? JSON.parse(text) : {};
+    const rawArr = Array.isArray(parsed?.archived) ? parsed.archived : [];
+    const archived = [
+      ...new Set(
+        rawArr
+          .map((p) => String(p || '').replace(/\\/g, '/').replace(/^\/+|\/+$/g, ''))
+          .filter(Boolean)
+      ),
+    ].sort();
+    return { archived };
+  } catch {
+    return { archived: [] };
+  }
+}
+
 export function addStats(remoteStats, delta) {
   const base = {
     totalReviews: Number(remoteStats?.totalReviews || 0),
@@ -154,6 +171,7 @@ export function buildModel(files) {
 
   const progress = parseProgressJson(files?.['data/progress.json']);
   const stats = parseStatsJson(files?.['data/stats.json']);
+  const settings = parseSettingsJson(files?.['data/settings.json']);
 
-  return { decks, folders, progress, stats };
+  return { decks, folders, progress, stats, archived: new Set(settings.archived) };
 }

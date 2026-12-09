@@ -176,6 +176,53 @@ export class DataStore {
     return applyPending(this.remote.files, this.pending);
   }
 
+  isDirectlyArchived(relPath) {
+    const clean = cleanRelPath(relPath);
+    return Boolean(clean && this.model.archived?.has(clean));
+  }
+
+  isPathArchived(relPath) {
+    const clean = cleanRelPath(relPath);
+    if (!clean || !this.model.archived?.size) return false;
+    if (this.model.archived.has(clean)) return true;
+    const parts = clean.split('/');
+    let prefix = '';
+    for (let i = 0; i < parts.length - 1; i += 1) {
+      prefix = prefix ? `${prefix}/${parts[i]}` : parts[i];
+      if (this.model.archived.has(prefix)) return true;
+    }
+    return false;
+  }
+
+  toggleArchive(relPath, forceState = null) {
+    const cleanRel = cleanRelPath(relPath);
+    if (!cleanRel) throw new Error('Der Hauptordner kann nicht pausiert werden.');
+    const next = new Set(this.model.archived || []);
+    const shouldArchive = forceState === null ? !next.has(cleanRel) : Boolean(forceState);
+    if (shouldArchive) {
+      next.add(cleanRel);
+    } else {
+      next.delete(cleanRel);
+    }
+    this._queueWrite('data/settings.json', JSON.stringify({ archived: [...next].sort() }, null, 2));
+    this._commitLocalChange(true);
+    return { path: cleanRel, archived: next.has(cleanRel) };
+  }
+
+  _remapArchivedPaths(fn) {
+    if (!this.model.archived?.size) return;
+    const next = new Set();
+    let changed = false;
+    for (const p of this.model.archived) {
+      const mapped = fn(p);
+      if (mapped !== p) changed = true;
+      if (mapped) next.add(mapped);
+    }
+    if (changed) {
+      this._queueWrite('data/settings.json', JSON.stringify({ archived: [...next].sort() }, null, 2));
+    }
+  }
+
   computeDeckSummary(cards, progressMap, now = new Date()) {
     let total = cards.length;
     let due = 0;
@@ -202,9 +249,11 @@ export class DataStore {
       type: 'folder',
       name,
       path: folderPath,
+      archived: this.isPathArchived(folderPath),
+      directlyArchived: this.isDirectlyArchived(folderPath),
       folders: [],
       decks: [],
-      summary: { total: 0, due: 0, newCount: 0, mastered: 0, starred: 0 },
+      summary: { total: 0, due: 0, rawDue: 0, newCount: 0, mastered: 0, starred: 0 },
     });
 
     const root = makeFolderNode('Themen', '');
@@ -238,13 +287,22 @@ export class DataStore {
       const parentFolder = lastSlash === -1 ? '' : relPath.slice(0, lastSlash);
       const fileName = lastSlash === -1 ? relPath : relPath.slice(lastSlash + 1);
       const parentNode = ensureFolderNode(parentFolder);
-      const deckSummary = this.computeDeckSummary(deck.cards, progressMap, now);
+      const archived = this.isPathArchived(relPath);
+      const directlyArchived = this.isDirectlyArchived(relPath);
+      const rawSummary = this.computeDeckSummary(deck.cards, progressMap, now);
+      const deckSummary = {
+        ...rawSummary,
+        rawDue: rawSummary.due,
+        due: archived ? 0 : rawSummary.due,
+      };
       parentNode.decks.push({
         type: 'deck',
         name: fileName,
         title: deck.title,
         description: deck.description,
         path: relPath,
+        archived,
+        directlyArchived,
         summary: deckSummary,
       });
     }
@@ -253,11 +311,12 @@ export class DataStore {
       node.folders.sort((a, b) => a.name.localeCompare(b.name, 'de'));
       node.decks.sort((a, b) => a.name.localeCompare(b.name, 'de'));
 
-      const sum = { total: 0, due: 0, newCount: 0, mastered: 0, starred: 0 };
+      const sum = { total: 0, due: 0, rawDue: 0, newCount: 0, mastered: 0, starred: 0 };
       for (const child of node.folders) {
         sortAndRollup(child);
         sum.total += child.summary.total;
         sum.due += child.summary.due;
+        sum.rawDue += child.summary.rawDue;
         sum.newCount += child.summary.newCount;
         sum.mastered += child.summary.mastered;
         sum.starred += child.summary.starred;
@@ -265,6 +324,7 @@ export class DataStore {
       for (const d of node.decks) {
         sum.total += d.summary.total;
         sum.due += d.summary.due;
+        sum.rawDue += d.summary.rawDue;
         sum.newCount += d.summary.newCount;
         sum.mastered += d.summary.mastered;
         sum.starred += d.summary.starred;
@@ -273,6 +333,7 @@ export class DataStore {
     };
 
     sortAndRollup(root);
+    root.summary.archivedCount = this.model.archived?.size || 0;
     return root;
   }
 
@@ -310,6 +371,7 @@ export class DataStore {
       const content = mergedFiles[oldRepoPath];
       this._queueWrite(newRepoPath, content);
       this._queueDelete(oldRepoPath);
+      this._remapArchivedPaths((p) => (p === cleanRel ? newRel : p));
       this._commitLocalChange(true);
       return { oldPath: cleanRel, newPath: newRel };
     }
@@ -331,6 +393,11 @@ export class DataStore {
       if (moved === 0) {
         this._queueWrite(`${newPrefix}.gitkeep`, '');
       }
+      this._remapArchivedPaths((p) => {
+        if (p === cleanRel) return newRel;
+        if (p.startsWith(`${cleanRel}/`)) return `${newRel}/${p.slice(cleanRel.length + 1)}`;
+        return p;
+      });
       this._commitLocalChange(true);
       return { oldPath: cleanRel, newPath: newRel };
     }
@@ -346,6 +413,7 @@ export class DataStore {
     const deckRepoPath = `themen/${cleanRel}`;
     if (Object.prototype.hasOwnProperty.call(mergedFiles, deckRepoPath)) {
       this._queueDelete(deckRepoPath);
+      this._remapArchivedPaths((p) => (p === cleanRel ? null : p));
       this._commitLocalChange(true);
       return { deleted: cleanRel };
     }
@@ -356,6 +424,7 @@ export class DataStore {
         this._queueDelete(repoPath);
       }
     }
+    this._remapArchivedPaths((p) => (p === cleanRel || p.startsWith(`${cleanRel}/`) ? null : p));
     this._commitLocalChange(true);
     return { deleted: cleanRel };
   }
@@ -383,6 +452,8 @@ export class DataStore {
       path: cleanRel,
       title: deck.title,
       description: deck.description,
+      archived: this.isPathArchived(cleanRel),
+      directlyArchived: this.isDirectlyArchived(cleanRel),
       summary: this.computeDeckSummary(deck.cards, progressMap, now),
       cards,
     };
@@ -516,16 +587,21 @@ export class DataStore {
     return allPaths.filter((p) => p.startsWith(prefix));
   }
 
-  getStudyQueue({ scopePath = '', deckPaths = null, mode = 'due', tag = '' } = {}) {
-    const resolvedDeckPaths =
-      Array.isArray(deckPaths) && deckPaths.length > 0
-        ? [...new Set(deckPaths.map((p) => cleanRelPath(p)).filter(Boolean))]
-        : this.collectDeckPaths(scopePath);
+  getStudyQueue({ scopePath = '', deckPaths = null, mode = 'due', tag = '', includeArchived = false } = {}) {
+    const hasExplicitDeckPaths = Array.isArray(deckPaths) && deckPaths.length > 0;
+    const cleanScope = cleanRelPath(scopePath);
+    const isExplicitSingleDeck = Boolean(cleanScope && this.model.decks[cleanScope]);
+    const resolvedDeckPaths = hasExplicitDeckPaths
+      ? [...new Set(deckPaths.map((p) => cleanRelPath(p)).filter(Boolean))]
+      : this.collectDeckPaths(scopePath);
     const progressMap = this.model.progress;
     const now = new Date();
     const queue = [];
 
     for (const dp of resolvedDeckPaths) {
+      if (mode === 'due' && !includeArchived && !hasExplicitDeckPaths && !isExplicitSingleDeck && this.isPathArchived(dp)) {
+        continue;
+      }
       const deck = this.model.decks[dp];
       if (!deck) continue;
       for (const card of deck.cards) {
@@ -709,6 +785,9 @@ export class DataStore {
       decks,
       progress: this.model.progress,
       stats: this.model.stats,
+      settings: {
+        archived: [...(this.model.archived || [])].sort(),
+      },
     };
   }
 
@@ -740,6 +819,12 @@ export class DataStore {
     }
     if (backup.stats && typeof backup.stats === 'object') {
       this._queueWrite('data/stats.json', JSON.stringify(backup.stats, null, 2));
+    }
+    if (backup.settings && Array.isArray(backup.settings.archived)) {
+      this._queueWrite(
+        'data/settings.json',
+        JSON.stringify({ archived: [...new Set(backup.settings.archived)].sort() }, null, 2)
+      );
     }
     this._commitLocalChange(true);
     return { restoredDecks };

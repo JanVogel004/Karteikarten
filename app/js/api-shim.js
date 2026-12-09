@@ -108,6 +108,10 @@ export function createApi(store) {
       return store.toggleStar(body.cardId);
     }
 
+    if (method === 'POST' && pathname === '/api/archive') {
+      return store.toggleArchive(body.path, body.archived ?? null);
+    }
+
     if (method === 'POST' && pathname === '/api/progress/reset') {
       return store.resetProgress(body);
     }
