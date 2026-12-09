@@ -1,4 +1,4 @@
-const CACHE = 'kk-v1';
+const CACHE = 'kk-v2';
 
 const APP_ASSETS = [
   './',

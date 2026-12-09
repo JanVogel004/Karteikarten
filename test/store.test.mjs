@@ -98,3 +98,27 @@ test('Store: Path-Traversal mit .. wird blockiert', () => {
   assert.throws(() => store.createFolder('../../etc/passwd'));
   assert.throws(() => store.getDeck('../secret.json'));
 });
+
+test('Store: getStudyQueue mit deckPaths liefert nur Karten der ausgewählten Stapel', async () => {
+  const storage = createMemoryStorage();
+  const backend = new LocalBackend(storage);
+  const store = new DataStore(backend, storage, 'test');
+  store.applyRemote(await backend.loadRemote());
+
+  store.createFolder('EV und E Storages');
+  const deck1 = store.createDeck('EV und E Storages', 'Grundlagen', '', [
+    { id: 'c1', front: 'Frage 1', back: 'Antwort 1' },
+    { id: 'c2', front: 'Frage 2', back: 'Antwort 2' },
+  ]);
+  const deck2 = store.createDeck('EV und E Storages', 'Batterien', '', [
+    { id: 'c3', front: 'Frage 3', back: 'Antwort 3' },
+  ]);
+  const deck3 = store.createDeck('EV und E Storages', 'Wirtschaftlichkeit', '', [
+    { id: 'c4', front: 'Frage 4', back: 'Antwort 4' },
+  ]);
+
+  const queue = store.getStudyQueue({ deckPaths: [deck1.path, deck2.path], mode: 'all' });
+  const ids = queue.map((c) => c.id);
+  assert.deepEqual(ids, ['c1', 'c2', 'c3']);
+  assert.equal(ids.includes(deck3.cards[0].id), false);
+});

@@ -119,6 +119,10 @@
       </div>
     </aside>
 
+    <div id="sidebar-resizer" class="sidebar-resizer" title="Ziehen zum Anpassen · Doppelklick zum Zurücksetzen">
+      <span id="resizer-indicator" class="resizer-indicator hidden">300 px</span>
+    </div>
+
     <!-- Hauptbereich -->
     <main class="main-content">
       <header class="topbar">
@@ -206,6 +210,7 @@
           <div class="scope-actions">
             <button id="btn-scope-study-due" class="btn btn-primary">▶ Fällige lernen</button>
             <button id="btn-scope-study-all" class="btn btn-secondary">🔁 Alle üben</button>
+            <button id="btn-scope-study-shuffle" class="btn btn-secondary">🔀 Alle zufällig</button>
             <button id="btn-scope-add-card" class="btn btn-secondary">+ Karte</button>
             <button id="btn-scope-gen-template" class="btn btn-secondary">📄 Vorlage erzeugen</button>
             <button id="btn-scope-upload" class="btn btn-secondary">⬆ Datei hochladen</button>
@@ -233,8 +238,17 @@
         </div>
 
         <div id="scope-subdecks-panel" class="panel">
-          <div class="panel-header">
+          <div class="panel-header wrap">
             <h2>Enthaltene Ordner &amp; Kartensets</h2>
+            <button id="btn-select-all-decks" class="btn btn-ghost btn-sm hidden">☑ Alle Stapel auswählen</button>
+          </div>
+          <div id="multi-deck-bar" class="multi-deck-bar hidden">
+            <span id="multi-deck-summary" class="multi-deck-summary">0 Stapel ausgewählt</span>
+            <div class="multi-deck-actions">
+              <button id="btn-study-selected-all" class="btn btn-primary btn-sm">🔀 Auswahl zufällig durchgehen</button>
+              <button id="btn-study-selected-due" class="btn btn-secondary btn-sm">🎯 Nur Fällige (Zufällig)</button>
+              <button id="btn-clear-selected-decks" class="btn btn-ghost btn-sm">✕ Auswahl aufheben</button>
+            </div>
           </div>
           <div id="scope-subdecks" class="deck-cards-grid"></div>
         </div>
@@ -485,6 +499,8 @@
               </button>
             </div>
           </div>
+
+          <div class="study-shortcuts muted small">Leertaste: Umdrehen · 1–4: Bewerten · H: Hinweis · S: Favorit · E: Bearbeiten</div>
         </div>
 
         <div id="study-empty" class="panel empty-state hidden">

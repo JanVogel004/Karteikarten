@@ -5,11 +5,44 @@ import { SyncManager } from './sync.js';
 import { createApi } from './api-shim.js';
 
 const CONFIG_KEY = 'kk:config';
+const COLLAPSED_KEY = 'kk:collapsed-folders';
+const SIDEBAR_WIDTH_KEY = 'kk:sidebar-width';
+const DEFAULT_SIDEBAR_WIDTH = 300;
 
 let api = null;
 let store = null;
 let syncManager = null;
 let backend = null;
+
+function loadCollapsedSet() {
+  try {
+    const raw = localStorage.getItem(COLLAPSED_KEY);
+    const arr = raw ? JSON.parse(raw) : [];
+    return new Set(Array.isArray(arr) ? arr : []);
+  } catch {
+    return new Set();
+  }
+}
+
+function saveCollapsedSet(set) {
+  try {
+    localStorage.setItem(COLLAPSED_KEY, JSON.stringify([...set]));
+  } catch {
+    // ignorieren
+  }
+}
+
+function clampSidebarWidth(w) {
+  const num = Number(w);
+  if (!Number.isFinite(num)) return DEFAULT_SIDEBAR_WIDTH;
+  return Math.max(220, Math.min(520, Math.round(num)));
+}
+
+function applySidebarWidth(w) {
+  const clamped = clampSidebarWidth(w);
+  document.documentElement.style.setProperty('--sidebar-width', `${clamped}px`);
+  return clamped;
+}
 
 const state = {
   config: null,
@@ -18,8 +51,12 @@ const state = {
   templates: null,
   activeView: 'dashboard',
   selectedScope: { type: 'root', path: '', title: 'Alle Themen' },
+  collapsedFolders: loadCollapsedSet(),
+  selectedDecks: new Set(),
+  _folderDecks: [],
   study: {
     scopePath: '',
+    deckPaths: [],
     scopeTitle: 'Alle Themen',
     mode: 'due',
     shuffle: false,
@@ -275,9 +312,11 @@ function renderFolderTree() {
   const renderNode = (node, depth = 0) => {
     for (const folder of node.folders || []) {
       const isSelected = state.selectedScope.type === 'folder' && state.selectedScope.path === folder.path;
+      const isCollapsed = state.collapsedFolders.has(folder.path);
       parts.push(`
         <div class="tree-node ${isSelected ? 'active' : ''}" data-kind="folder" data-path="${escapeHtml(folder.path)}" style="padding-left: ${8 + depth * 14}px">
           <div class="tree-label">
+            <button class="tree-chevron" data-toggle-folder="${escapeHtml(folder.path)}" aria-label="${isCollapsed ? 'Ordner ausklappen' : 'Ordner einklappen'}" title="${isCollapsed ? 'Ausklappen' : 'Einklappen'}">${isCollapsed ? '▸' : '▾'}</button>
             <span>📁</span>
             <span title="${escapeHtml(folder.name)}">${escapeHtml(folder.name)}</span>
           </div>
@@ -290,7 +329,9 @@ function renderFolderTree() {
           </div>
         </div>
       `);
-      renderNode(folder, depth + 1);
+      if (!isCollapsed) {
+        renderNode(folder, depth + 1);
+      }
     }
 
     for (const deck of node.decks || []) {
@@ -430,6 +471,34 @@ function renderCardRow(card) {
   `;
 }
 
+function updateMultiDeckBar() {
+  const bar = $('#multi-deck-bar');
+  const summaryEl = $('#multi-deck-summary');
+  const selectAllBtn = $('#btn-select-all-decks');
+  const count = state.selectedDecks.size;
+
+  if (count === 0) {
+    bar.classList.add('hidden');
+  } else {
+    let totalCards = 0;
+    for (const d of state._folderDecks || []) {
+      if (state.selectedDecks.has(d.path)) {
+        totalCards += d.summary?.total || 0;
+      }
+    }
+    summaryEl.textContent = `${count} ${count === 1 ? 'Stapel' : 'Stapel'} ausgewählt · ${totalCards} Karten`;
+    bar.classList.remove('hidden');
+  }
+
+  if ((state._folderDecks || []).length >= 2) {
+    const allSelected = state.selectedDecks.size === state._folderDecks.length;
+    selectAllBtn.textContent = allSelected ? '☐ Auswahl aufheben' : '☑ Alle Stapel auswählen';
+    selectAllBtn.classList.remove('hidden');
+  } else {
+    selectAllBtn.classList.add('hidden');
+  }
+}
+
 async function openScope(kind, targetPath) {
   await refreshTreeAndStats();
   state.selectedScope = { type: kind, path: targetPath };
@@ -444,6 +513,8 @@ async function openScope(kind, targetPath) {
     if (!folder) return setView('dashboard');
 
     state.selectedScope.title = folder.name;
+    state.selectedDecks.clear();
+    state._folderDecks = folder.decks || [];
     $('#scope-type-badge').textContent = 'THEMEN-ORDNER';
     $('#scope-title').textContent = `📁 ${folder.name}`;
     $('#scope-desc').textContent = `Ordnerpfad: themen/${folder.path}`;
@@ -460,17 +531,28 @@ async function openScope(kind, targetPath) {
           <div class="muted small">${f.summary.total} Karten</div>
         </div>`
       ),
-      ...(folder.decks || []).map(
-        (d) => `
-        <div class="deck-tile" data-open-kind="deck" data-open-path="${escapeHtml(d.path)}">
-          <div class="deck-tile-top"><strong>📄 ${escapeHtml(d.title)}</strong><span class="badge">${d.summary.due} fällig</span></div>
-          <div class="muted small">${d.summary.total} Karten</div>
-        </div>`
-      ),
+      ...(folder.decks || []).map((d) => {
+        const pct = d.summary.total ? Math.round((d.summary.mastered / d.summary.total) * 100) : 0;
+        return `
+        <div class="deck-tile selectable" data-open-kind="deck" data-open-path="${escapeHtml(d.path)}">
+          <div class="deck-tile-top">
+            <div class="deck-tile-title-row">
+              <label class="deck-select-wrap" title="Stapel für gemeinsames Lernen auswählen">
+                <input type="checkbox" class="deck-select-cb" data-deck-path="${escapeHtml(d.path)}" data-deck-cards="${d.summary.total}" />
+              </label>
+              <strong>📄 ${escapeHtml(d.title)}</strong>
+            </div>
+            <span class="badge">${d.summary.due} fällig</span>
+          </div>
+          <div class="muted small">${d.summary.total} Karten · ${d.summary.mastered} gemeistert</div>
+          <div class="progress-mini"><div style="width:${pct}%"></div></div>
+        </div>`;
+      }),
     ];
 
     $('#scope-subdecks-panel').classList.toggle('hidden', subTiles.length === 0);
     $('#scope-subdecks').innerHTML = subTiles.join('');
+    updateMultiDeckBar();
 
     const { cards } = await api(`/api/search?scopePath=${encodeURIComponent(targetPath)}`);
     state._scopeCards = cards;
@@ -478,6 +560,9 @@ async function openScope(kind, targetPath) {
   } else {
     const deck = await api(`/api/decks?path=${encodeURIComponent(targetPath)}`);
     state.selectedScope.title = deck.title;
+    state.selectedDecks.clear();
+    state._folderDecks = [];
+    updateMultiDeckBar();
     $('#scope-type-badge').textContent = 'KARTENSET';
     $('#scope-title').textContent = `📄 ${deck.title}`;
     $('#scope-desc').textContent = deck.description || `Datei: themen/${deck.path}`;
@@ -519,27 +604,51 @@ async function runBrowserSearch() {
 }
 
 // Study Mode
-async function startStudy(scopePath = '', scopeTitle = 'Alle Themen', mode = 'due') {
-  state.study.scopePath = scopePath;
-  state.study.scopeTitle = scopeTitle;
-  state.study.mode = mode;
-  $('#study-mode-select').value = mode;
+async function startStudy(scopeOrOpts = '', scopeTitle = 'Alle Themen', mode = 'due', shuffle = false) {
+  let opts;
+  if (scopeOrOpts && typeof scopeOrOpts === 'object') {
+    opts = {
+      scopePath: scopeOrOpts.scopePath || '',
+      deckPaths: Array.isArray(scopeOrOpts.deckPaths) ? scopeOrOpts.deckPaths : [],
+      scopeTitle: scopeOrOpts.scopeTitle || 'Alle Themen',
+      mode: scopeOrOpts.mode || 'due',
+      shuffle: Boolean(scopeOrOpts.shuffle),
+    };
+  } else {
+    opts = {
+      scopePath: scopeOrOpts || '',
+      deckPaths: [],
+      scopeTitle,
+      mode,
+      shuffle: Boolean(shuffle),
+    };
+  }
+
+  state.study.scopePath = opts.scopePath;
+  state.study.deckPaths = opts.deckPaths;
+  state.study.scopeTitle = opts.scopeTitle;
+  state.study.mode = opts.mode;
+  state.study.shuffle = opts.shuffle;
+  $('#study-mode-select').value = opts.mode;
+  $('#opt-shuffle').checked = opts.shuffle;
 
   setView('study');
   $$('.bottom-nav-btn').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.bnav === 'study');
   });
-  $('#breadcrumbs').textContent = `Lernen · ${scopeTitle}`;
-  $('#study-scope-label').textContent = scopeTitle.toUpperCase();
+  $('#breadcrumbs').textContent = `Lernen · ${opts.scopeTitle}`;
+  $('#study-scope-label').textContent = opts.scopeTitle.toUpperCase();
 
   await loadStudyQueue();
 }
 
 async function loadStudyQueue() {
-  const { scopePath, mode, shuffle } = state.study;
-  const { cards } = await api(
-    `/api/study?scopePath=${encodeURIComponent(scopePath)}&mode=${encodeURIComponent(mode)}`
-  );
+  const { scopePath, deckPaths, mode, shuffle } = state.study;
+  let url = `/api/study?scopePath=${encodeURIComponent(scopePath)}&mode=${encodeURIComponent(mode)}`;
+  if (Array.isArray(deckPaths) && deckPaths.length > 0) {
+    url += `&deckPaths=${encodeURIComponent(JSON.stringify(deckPaths))}`;
+  }
+  const { cards } = await api(url);
   const queue = [...cards];
   if (shuffle) {
     for (let i = queue.length - 1; i > 0; i -= 1) {
@@ -809,6 +918,64 @@ function setupEvents() {
     showToast('Lokaler Test-Modus gestartet.');
   });
 
+  // Sidebar Resizer (Desktop)
+  const savedWidth = localStorage.getItem(SIDEBAR_WIDTH_KEY);
+  applySidebarWidth(savedWidth || DEFAULT_SIDEBAR_WIDTH);
+
+  const resizer = $('#sidebar-resizer');
+  const indicator = $('#resizer-indicator');
+  if (resizer && indicator) {
+    let activeWidth = clampSidebarWidth(savedWidth || DEFAULT_SIDEBAR_WIDTH);
+
+    const updateIndicator = (w, clientY) => {
+      const pct = Math.round((w / Math.max(1, window.innerWidth)) * 100);
+      indicator.textContent = `${w} px · ${pct}%`;
+      indicator.style.left = `${w + 14}px`;
+      const clampedY = Math.max(16, Math.min(window.innerHeight - 44, (clientY || 120) - 14));
+      indicator.style.top = `${clampedY}px`;
+    };
+
+    resizer.addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      e.preventDefault();
+      resizer.setPointerCapture?.(e.pointerId);
+      resizer.classList.add('dragging');
+      indicator.classList.remove('hidden');
+      activeWidth = applySidebarWidth(e.clientX);
+      updateIndicator(activeWidth, e.clientY);
+    });
+
+    resizer.addEventListener('pointermove', (e) => {
+      if (!resizer.classList.contains('dragging')) return;
+      activeWidth = applySidebarWidth(e.clientX);
+      updateIndicator(activeWidth, e.clientY);
+    });
+
+    const endResize = () => {
+      if (!resizer.classList.contains('dragging')) return;
+      resizer.classList.remove('dragging');
+      indicator.classList.add('hidden');
+      try {
+        localStorage.setItem(SIDEBAR_WIDTH_KEY, String(activeWidth));
+      } catch {
+        // ignorieren
+      }
+    };
+
+    resizer.addEventListener('pointerup', endResize);
+    resizer.addEventListener('pointercancel', endResize);
+
+    resizer.addEventListener('dblclick', () => {
+      activeWidth = applySidebarWidth(DEFAULT_SIDEBAR_WIDTH);
+      try {
+        localStorage.setItem(SIDEBAR_WIDTH_KEY, String(activeWidth));
+      } catch {
+        // ignorieren
+      }
+      showToast(`Seitenleiste zurückgesetzt (${DEFAULT_SIDEBAR_WIDTH} px)`);
+    });
+  }
+
   // Mobile Drawer
   $('#btn-menu').addEventListener('click', openSidebar);
   $('#btn-close-sidebar').addEventListener('click', closeSidebar);
@@ -901,8 +1068,22 @@ function setupEvents() {
     }
   });
 
-  // Folder Tree Clicks (Open / Rename / Delete)
+  // Folder Tree Clicks (Collapse / Open / Rename / Delete)
   $('#folder-tree').addEventListener('click', async (e) => {
+    const toggleBtn = e.target.closest('.tree-chevron');
+    if (toggleBtn) {
+      e.stopPropagation();
+      const folderPath = toggleBtn.dataset.toggleFolder;
+      if (state.collapsedFolders.has(folderPath)) {
+        state.collapsedFolders.delete(folderPath);
+      } else {
+        state.collapsedFolders.add(folderPath);
+      }
+      saveCollapsedSet(state.collapsedFolders);
+      renderFolderTree();
+      return;
+    }
+
     const renameBtn = e.target.closest('.act-rename');
     if (renameBtn) {
       e.stopPropagation();
@@ -953,10 +1134,72 @@ function setupEvents() {
   $('#qa-new-folder').addEventListener('click', () => $('#btn-new-folder').click());
 
   document.addEventListener('click', (e) => {
+    if (e.target.closest('.deck-select-wrap')) return;
     const tile = e.target.closest('.deck-tile');
     if (tile) {
       openScope(tile.dataset.openKind, tile.dataset.openPath);
     }
+  });
+
+  // Multi-Deck Selection Events
+  $('#scope-subdecks').addEventListener('change', (e) => {
+    const cb = e.target.closest('.deck-select-cb');
+    if (!cb) return;
+    const path = cb.dataset.deckPath;
+    if (cb.checked) {
+      state.selectedDecks.add(path);
+    } else {
+      state.selectedDecks.delete(path);
+    }
+    cb.closest('.deck-tile')?.classList.toggle('selected', cb.checked);
+    updateMultiDeckBar();
+  });
+
+  $('#btn-select-all-decks').addEventListener('click', () => {
+    const allSelected = state.selectedDecks.size === (state._folderDecks || []).length;
+    state.selectedDecks.clear();
+    if (!allSelected) {
+      for (const d of state._folderDecks || []) {
+        state.selectedDecks.add(d.path);
+      }
+    }
+    $$('#scope-subdecks .deck-select-cb').forEach((cb) => {
+      const checked = state.selectedDecks.has(cb.dataset.deckPath);
+      cb.checked = checked;
+      cb.closest('.deck-tile')?.classList.toggle('selected', checked);
+    });
+    updateMultiDeckBar();
+  });
+
+  $('#btn-clear-selected-decks').addEventListener('click', () => {
+    state.selectedDecks.clear();
+    $$('#scope-subdecks .deck-select-cb').forEach((cb) => {
+      cb.checked = false;
+      cb.closest('.deck-tile')?.classList.remove('selected');
+    });
+    updateMultiDeckBar();
+  });
+
+  $('#btn-study-selected-all').addEventListener('click', () => {
+    if (state.selectedDecks.size === 0) return;
+    startStudy({
+      scopePath: '',
+      deckPaths: [...state.selectedDecks],
+      scopeTitle: `${state.selectedDecks.size} Stapel (${state.selectedScope.title})`,
+      mode: 'all',
+      shuffle: true,
+    });
+  });
+
+  $('#btn-study-selected-due').addEventListener('click', () => {
+    if (state.selectedDecks.size === 0) return;
+    startStudy({
+      scopePath: '',
+      deckPaths: [...state.selectedDecks],
+      scopeTitle: `${state.selectedDecks.size} Stapel (${state.selectedScope.title})`,
+      mode: 'due',
+      shuffle: true,
+    });
   });
 
   // Scope View Buttons
@@ -965,6 +1208,15 @@ function setupEvents() {
   );
   $('#btn-scope-study-all').addEventListener('click', () =>
     startStudy(state.selectedScope.path, state.selectedScope.title, 'all')
+  );
+  $('#btn-scope-study-shuffle').addEventListener('click', () =>
+    startStudy({
+      scopePath: state.selectedScope.path,
+      deckPaths: [],
+      scopeTitle: state.selectedScope.title,
+      mode: 'all',
+      shuffle: true,
+    })
   );
   $('#btn-scope-add-card').addEventListener('click', () => {
     setView('studio');

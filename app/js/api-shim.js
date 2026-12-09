@@ -84,7 +84,13 @@ export function createApi(store) {
       const scopePath = parsed.searchParams.get('scopePath') || '';
       const mode = parsed.searchParams.get('mode') || 'due';
       const tag = parsed.searchParams.get('tag') || '';
-      return { cards: store.getStudyQueue({ scopePath, mode, tag }) };
+      const deckPathsRaw = parsed.searchParams.get('deckPaths');
+      let deckPaths = null;
+      if (deckPathsRaw) {
+        const parsedPaths = JSON.parse(deckPathsRaw);
+        if (Array.isArray(parsedPaths)) deckPaths = parsedPaths;
+      }
+      return { cards: store.getStudyQueue({ scopePath, deckPaths, mode, tag }) };
     }
 
     if (method === 'GET' && pathname === '/api/search') {

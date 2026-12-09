@@ -516,13 +516,16 @@ export class DataStore {
     return allPaths.filter((p) => p.startsWith(prefix));
   }
 
-  getStudyQueue({ scopePath = '', mode = 'due', tag = '' } = {}) {
-    const deckPaths = this.collectDeckPaths(scopePath);
+  getStudyQueue({ scopePath = '', deckPaths = null, mode = 'due', tag = '' } = {}) {
+    const resolvedDeckPaths =
+      Array.isArray(deckPaths) && deckPaths.length > 0
+        ? [...new Set(deckPaths.map((p) => cleanRelPath(p)).filter(Boolean))]
+        : this.collectDeckPaths(scopePath);
     const progressMap = this.model.progress;
     const now = new Date();
     const queue = [];
 
-    for (const dp of deckPaths) {
+    for (const dp of resolvedDeckPaths) {
       const deck = this.model.decks[dp];
       if (!deck) continue;
       for (const card of deck.cards) {
